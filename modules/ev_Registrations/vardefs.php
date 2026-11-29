@@ -211,6 +211,12 @@ $dictionary['ev_Registrations'] = [
             'type' => 'text',
             'reportable' => false,
         ],
+        'selected_ticket_type_map' => [
+            'name' => 'selected_ticket_type_map',
+            'vname' => 'LBL_SELECTED_TICKET_TYPE_MAP',
+            'type' => 'text',
+            'reportable' => false,
+        ],
         'assigned_seats_summary' => [
             'name' => 'assigned_seats_summary',
             'vname' => 'LBL_ASSIGNED_SEATS_SUMMARY',

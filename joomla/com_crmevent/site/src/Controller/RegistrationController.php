@@ -33,7 +33,6 @@ class RegistrationController extends BaseController
 
         $input        = $this->app->input;
         $eventId      = preg_replace('/[^a-zA-Z0-9\-]/', '', $input->getString('event_id', ''));
-        $ticketTypeId = preg_replace('/[^a-zA-Z0-9\-]/', '', $input->getString('ticket_type_id', ''));
         $firstName    = trim($input->getString('first_name', ''));
         $lastName     = trim($input->getString('last_name', ''));
         $email        = trim($input->getString('email', ''));
@@ -45,6 +44,11 @@ class RegistrationController extends BaseController
         $seatIds      = json_decode($rawSeatsJson, true);
         if (!is_array($seatIds)) {
             $seatIds = array();
+        }
+        $rawTicketTypes = $input->getString('ticket_type_ids_by_seat_type', '{}');
+        $ticketTypeIdsBySeatType = json_decode($rawTicketTypes, true);
+        if (!is_array($ticketTypeIdsBySeatType)) {
+            $ticketTypeIdsBySeatType = array();
         }
 
         $redirectUrl = $this->getSeatmapRedirectUrl($eventId);
@@ -66,14 +70,14 @@ class RegistrationController extends BaseController
 
         try {
             $pending = $client->createPendingRegistration(array(
-                'event_id'       => $eventId,
-                'ticket_type_id' => $ticketTypeId,
-                'seat_ids'       => $seatIds,
-                'first_name'     => $firstName,
-                'last_name'      => $lastName,
-                'email'          => $email,
-                'phone'          => $phone,
-                'badge_name'     => $badgeName,
+                'event_id'                        => $eventId,
+                'ticket_type_ids_by_seat_type'    => $ticketTypeIdsBySeatType,
+                'seat_ids'                        => $seatIds,
+                'first_name'                      => $firstName,
+                'last_name'                       => $lastName,
+                'email'                           => $email,
+                'phone'                           => $phone,
+                'badge_name'                      => $badgeName,
             ));
 
             $registrationId = (string) $pending['registration_id'];

@@ -216,6 +216,7 @@ $ttSql = "
         id,
         name,
         price,
+        seat_type,
         quantity_available,
         quantity_sold,
         description
@@ -231,6 +232,7 @@ $ticketTypes = array();
 if ($ttRes) {
     while ($row = $db->fetchByAssoc($ttRes)) {
         $row['price'] = (float) $row['price'];
+        $row['seat_type'] = trim((string) ($row['seat_type'] ?? '')) ?: 'Standard';
         $ticketTypes[] = $row;
     }
 }

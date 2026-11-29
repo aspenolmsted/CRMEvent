@@ -32,6 +32,11 @@ class ev_RegistrationsHooks
         if (!is_array($seatIds)) {
             $seatIds = array();
         }
+        $rawTicketTypeMap = html_entity_decode((string) ($bean->selected_ticket_type_map ?? '{}'), ENT_QUOTES, 'UTF-8');
+        $ticketTypeMap = json_decode($rawTicketTypeMap, true);
+        if (!is_array($ticketTypeMap)) {
+            $ticketTypeMap = array();
+        }
 
         $regId = $db->quote((string) $bean->id);
         $eventId = $db->quote((string) ($bean->event_id ?? ''));
@@ -40,7 +45,8 @@ class ev_RegistrationsHooks
         $db->query("
             UPDATE ev_event_seats
             SET seat_status = 'Available',
-                registration_id = ''
+                registration_id = '',
+                ticket_type_id = ''
             WHERE registration_id = '{$regId}'
               AND deleted = 0
         ");
@@ -53,10 +59,17 @@ class ev_RegistrationsHooks
                 $cleanSid = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) $rawSid);
                 if ($cleanSid !== '') {
                     $escapedSid = $db->quote($cleanSid);
+                    $ticketTypeId = preg_replace(
+                        '/[^a-zA-Z0-9\-]/',
+                        '',
+                        (string) ($ticketTypeMap[$cleanSid] ?? ($bean->ticket_type_id ?? ''))
+                    );
+                    $escapedTicketTypeId = $db->quote($ticketTypeId);
                     $db->query("
                         UPDATE ev_event_seats
                         SET seat_status = '{$escapedStatus}',
-                            registration_id = '{$regId}'
+                            registration_id = '{$regId}',
+                            ticket_type_id = '{$escapedTicketTypeId}'
                         WHERE id = '{$escapedSid}'
                           AND deleted = 0
                     ");
@@ -64,29 +77,11 @@ class ev_RegistrationsHooks
             }
         }
 
-        // 2. Recalculate TicketType quantity_sold (exclude Cancelled/Failed)
-        if (!empty($bean->ticket_type_id)) {
-            $ttId = $db->quote((string) $bean->ticket_type_id);
-            $soldRes = $db->query("
-                SELECT COALESCE(SUM(quantity), 0) AS total_sold
-                FROM ev_registrations
-                WHERE ticket_type_id = '{$ttId}'
-                  AND registration_status NOT IN ('Cancelled', 'Failed')
-                  AND deleted = 0
-            ");
-            $soldRow = $soldRes ? $db->fetchByAssoc($soldRes) : array('total_sold' => 0);
-            $totalSold = (int) $soldRow['total_sold'];
-
-            $db->query("
-                UPDATE ev_ticket_types
-                SET quantity_sold = {$totalSold}
-                WHERE id = '{$ttId}'
-                  AND deleted = 0
-            ");
-        }
-
-        // 3. Recalculate FP_events seats_remaining_c and link Contact subpanel
+        // 2. Recalculate ticket quantities from the ticket type assigned to each event seat
         if (!empty($bean->event_id)) {
+            $this->recalculateTicketTypeQuantities($db, (string) $bean->event_id);
+
+            // 3. Recalculate event capacity and link the Contact subpanel
             $this->recalculateEventRemaining($db, (string) $bean->event_id);
 
             if ($isConfirmed && !empty($bean->contact_id)) {
@@ -106,33 +101,67 @@ class ev_RegistrationsHooks
         $db->query("
             UPDATE ev_event_seats
             SET seat_status = 'Available',
-                registration_id = ''
+                registration_id = '',
+                ticket_type_id = ''
             WHERE registration_id = '{$regId}'
               AND deleted = 0
         ");
 
-        if (!empty($bean->ticket_type_id)) {
-            $ttId = $db->quote((string) $bean->ticket_type_id);
-            $soldRes = $db->query("
-                SELECT COALESCE(SUM(quantity), 0) AS total_sold
-                FROM ev_registrations
-                WHERE ticket_type_id = '{$ttId}'
-                  AND registration_status NOT IN ('Cancelled', 'Failed')
-                  AND deleted = 0
-            ");
-            $soldRow = $soldRes ? $db->fetchByAssoc($soldRes) : array('total_sold' => 0);
-            $totalSold = (int) $soldRow['total_sold'];
+        if (!empty($bean->event_id)) {
+            $this->recalculateTicketTypeQuantities($db, (string) $bean->event_id);
+            $this->recalculateEventRemaining($db, (string) $bean->event_id);
+        }
+    }
 
+    private function recalculateTicketTypeQuantities($db, string $rawEventId): void
+    {
+        $eventId = $db->quote($rawEventId);
+        $soldRes = $db->query("
+            SELECT
+                tt.id,
+                COUNT(
+                    CASE
+                        WHEN es.registration_id <> ''
+                         AND r.id IS NOT NULL
+                         AND r.registration_status NOT IN ('Cancelled', 'Failed')
+                         AND COALESCE(NULLIF(es.ticket_type_id, ''), r.ticket_type_id) = tt.id
+                        THEN es.id
+                    END
+                )
+                + COALESCE((
+                    SELECT SUM(r2.quantity)
+                    FROM ev_registrations r2
+                    WHERE r2.event_id = tt.event_id
+                      AND r2.ticket_type_id = tt.id
+                      AND r2.registration_status NOT IN ('Cancelled', 'Failed')
+                      AND r2.deleted = 0
+                      AND (
+                          r2.selected_seat_ids IS NULL
+                          OR TRIM(r2.selected_seat_ids) = ''
+                          OR TRIM(r2.selected_seat_ids) = '[]'
+                      )
+                ), 0) AS total_sold
+            FROM ev_ticket_types tt
+            LEFT JOIN ev_event_seats es
+                ON es.event_id = tt.event_id
+               AND es.deleted = 0
+            LEFT JOIN ev_registrations r
+                ON r.id = es.registration_id
+               AND r.deleted = 0
+            WHERE tt.event_id = '{$eventId}'
+              AND tt.deleted = 0
+            GROUP BY tt.id
+        ");
+
+        while ($soldRes && ($soldRow = $db->fetchByAssoc($soldRes))) {
+            $ticketTypeId = $db->quote((string) $soldRow['id']);
+            $totalSold = (int) $soldRow['total_sold'];
             $db->query("
                 UPDATE ev_ticket_types
                 SET quantity_sold = {$totalSold}
-                WHERE id = '{$ttId}'
+                WHERE id = '{$ticketTypeId}'
                   AND deleted = 0
             ");
-        }
-
-        if (!empty($bean->event_id)) {
-            $this->recalculateEventRemaining($db, (string) $bean->event_id);
         }
     }
 

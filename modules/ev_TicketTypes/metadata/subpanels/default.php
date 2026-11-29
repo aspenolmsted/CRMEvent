@@ -14,6 +14,10 @@ $subpanel_layout = [
             'widget_class' => 'SubPanelDetailViewLink',
             'width' => '35%',
         ],
+        'seat_type' => [
+            'vname' => 'LBL_SEAT_TYPE',
+            'width' => '20%',
+        ],
         'price' => [
             'vname' => 'LBL_PRICE',
             'width' => '20%',

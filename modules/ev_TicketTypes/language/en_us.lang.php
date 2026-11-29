@@ -31,6 +31,7 @@ $mod_strings = [
     'LBL_EVENT_ID' => 'Event ID',
     'LBL_EVENT_NAME' => 'Event',
     'LBL_EVENT' => 'Event',
+    'LBL_SEAT_TYPE' => 'Seat Type',
     'LBL_PRICE' => 'Ticket Price',
     'LBL_FAIR_MARKET_VALUE' => 'Fair Market Value (Non-Deductible)',
     'LBL_CURRENCY' => 'Currency',

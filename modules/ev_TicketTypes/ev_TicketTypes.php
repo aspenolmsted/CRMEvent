@@ -28,6 +28,7 @@ class ev_TicketTypes extends Basic
     public $event_id;
     public $event_name;
     public $price;
+    public $seat_type;
     public $fair_market_value;
     public $currency_id;
     public $quantity_available;

@@ -205,8 +205,11 @@ class SuiteCrmClient
     public function createPendingRegistration(array $payload): array
     {
         $eventId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($payload['event_id'] ?? ''));
-        $ticketTypeId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($payload['ticket_type_id'] ?? ''));
         $seatIds = isset($payload['seat_ids']) && is_array($payload['seat_ids']) ? $payload['seat_ids'] : array();
+        $ticketTypeIdsBySeatType = isset($payload['ticket_type_ids_by_seat_type'])
+            && is_array($payload['ticket_type_ids_by_seat_type'])
+            ? $payload['ticket_type_ids_by_seat_type']
+            : array();
 
         if ($eventId === '' || empty($seatIds)) {
             throw new \RuntimeException('Please select at least one seat.');
@@ -215,33 +218,62 @@ class SuiteCrmClient
         $mapData = $this->getEventSeatMap($eventId);
         $seatsById = array();
         foreach (($mapData['seats'] ?? array()) as $s) {
-            $seatsById[$s['id']] = $s;
+            if (!empty($s['id'])) {
+                $seatsById[$s['id']] = $s;
+            }
+        }
+
+        $ticketTypesById = array();
+        foreach (($mapData['ticket_types'] ?? array()) as $tt) {
+            if (!empty($tt['id'])) {
+                $ticketTypesById[(string) $tt['id']] = $tt;
+            }
         }
 
         $selectedLabels = array();
         $cleanSeatIds = array();
+        $selectedTicketTypeMap = array();
+        $usedTicketTypeIds = array();
+        $totalAmount = 0.0;
         foreach ($seatIds as $rawSeatId) {
             $sid = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) $rawSeatId);
+            if (in_array($sid, $cleanSeatIds, true)) {
+                throw new \RuntimeException('A seat was selected more than once.');
+            }
             if (!isset($seatsById[$sid])) {
                 throw new \RuntimeException('One or more selected seats do not exist for this event.');
             }
             if (($seatsById[$sid]['seat_status'] ?? '') !== 'Available') {
                 throw new \RuntimeException('Seat ' . $seatsById[$sid]['name'] . ' is no longer available.');
             }
+            $seatType = trim((string) ($seatsById[$sid]['seat_type'] ?? '')) ?: 'Standard';
+            $ticketTypeId = preg_replace(
+                '/[^a-zA-Z0-9\-]/',
+                '',
+                (string) ($ticketTypeIdsBySeatType[$seatType] ?? '')
+            );
+            if ($ticketTypeId === '' || !isset($ticketTypesById[$ticketTypeId])) {
+                throw new \RuntimeException('No active ticket type is selected for ' . $seatType . ' seats.');
+            }
+
+            $ticketType = $ticketTypesById[$ticketTypeId];
+            $ticketSeatType = trim((string) ($ticketType['seat_type'] ?? '')) ?: 'Standard';
+            if ($seatType !== $ticketSeatType) {
+                throw new \RuntimeException('The selected ticket type does not match the seat type for seat ' . $sid . '.');
+            }
+
             $cleanSeatIds[] = $sid;
             $selectedLabels[] = $seatsById[$sid]['name'];
-        }
-
-        $unitPrice = 0.0;
-        foreach (($mapData['ticket_types'] ?? array()) as $tt) {
-            if ($tt['id'] === $ticketTypeId) {
-                $unitPrice = (float) $tt['price'];
-                break;
-            }
+            $selectedTicketTypeMap[$sid] = $ticketTypeId;
+            $usedTicketTypeIds[$ticketTypeId] = true;
+            $totalAmount += (float) ($ticketType['price'] ?? 0);
         }
 
         $quantity = count($cleanSeatIds);
-        $totalAmount = round($unitPrice * $quantity, 2);
+        $totalAmount = round($totalAmount, 2);
+        $registrationTicketTypeId = count($usedTicketTypeIds) === 1
+            ? (string) key($usedTicketTypeIds)
+            : '';
 
         $firstName = trim((string) ($payload['first_name'] ?? ''));
         $lastName  = trim((string) ($payload['last_name'] ?? ''));
@@ -268,12 +300,13 @@ class SuiteCrmClient
                 array('name' => 'name', 'value' => $regName),
                 array('name' => 'event_id', 'value' => $eventId),
                 array('name' => 'contact_id', 'value' => $contactId),
-                array('name' => 'ticket_type_id', 'value' => $ticketTypeId),
+                array('name' => 'ticket_type_id', 'value' => $registrationTicketTypeId),
                 array('name' => 'quantity', 'value' => $quantity),
                 array('name' => 'amount_paid', 'value' => $requiresCharge ? 0 : $totalAmount),
                 array('name' => 'registration_status', 'value' => $initialStatus),
                 array('name' => 'badge_name', 'value' => $badgeName),
                 array('name' => 'selected_seat_ids', 'value' => json_encode($cleanSeatIds)),
+                array('name' => 'selected_ticket_type_map', 'value' => json_encode($selectedTicketTypeMap)),
                 array('name' => 'assigned_seats_summary', 'value' => implode(', ', $selectedLabels)),
                 array('name' => 'payment_gateway', 'value' => $gatewayDriver),
             ),

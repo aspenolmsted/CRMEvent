@@ -45,6 +45,7 @@ class ev_Registrations extends Basic
     public $badge_name;
     public $dietary_restrictions;
     public $selected_seat_ids;
+    public $selected_ticket_type_map;
     public $assigned_seats_summary;
 
     public function bean_implements($interface)

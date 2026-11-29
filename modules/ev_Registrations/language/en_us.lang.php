@@ -14,6 +14,7 @@ $mod_strings = [
     'LNK_LIST' => 'View Registrations',
     'LBL_LIST_NAME' => 'Confirmation #',
     'LBL_SELECTED_SEAT_IDS' => 'Selected Seat IDs',
+    'LBL_SELECTED_TICKET_TYPE_MAP' => 'Ticket Tiers by Seat',
     'LBL_ASSIGNED_SEATS_SUMMARY' => 'Assigned Seats',
 
     'LBL_ID' => 'ID',

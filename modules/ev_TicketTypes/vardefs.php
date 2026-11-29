@@ -46,6 +46,15 @@ $dictionary['ev_TicketTypes'] = [
             'default' => '0.000000',
             'required' => true,
         ],
+        'seat_type' => [
+            'name' => 'seat_type',
+            'vname' => 'LBL_SEAT_TYPE',
+            'type' => 'enum',
+            'options' => 'ev_seat_type_dom',
+            'len' => '50',
+            'default' => 'Standard',
+            'required' => true,
+        ],
         'fair_market_value' => [
             'name' => 'fair_market_value',
             'vname' => 'LBL_FAIR_MARKET_VALUE',

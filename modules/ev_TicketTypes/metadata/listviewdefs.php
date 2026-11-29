@@ -14,6 +14,11 @@ $listViewDefs['ev_TicketTypes'] = [
         'default' => true,
         'link' => true,
     ],
+    'SEAT_TYPE' => [
+        'width' => '15%',
+        'label' => 'LBL_SEAT_TYPE',
+        'default' => true,
+    ],
     'PRICE' => [
         'width' => '15%',
         'label' => 'LBL_PRICE',

@@ -9,12 +9,14 @@ $searchdefs['ev_TicketTypes'] = [
         'basic_search' => [
             'name',
             'event_name',
+            'seat_type',
             'status',
         ],
         'advanced_search' => [
             'name',
             'event_id',
             'event_name',
+            'seat_type',
             'status',
         ],
     ],

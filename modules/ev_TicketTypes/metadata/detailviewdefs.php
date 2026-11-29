@@ -11,10 +11,11 @@ $viewdefs['ev_TicketTypes']['DetailView'] = [
     'panels' => [
         'default' => [
             ['name', 'event_name'],
-            ['price', 'fair_market_value'],
-            ['quantity_available', 'quantity_sold'],
+            ['seat_type', 'price'],
+            ['fair_market_value', 'quantity_available'],
+            ['quantity_sold', 'status'],
             ['sales_start_date', 'sales_end_date'],
-            ['status', 'assigned_user_name'],
+            ['assigned_user_name', 'currency_id'],
             ['description'],
         ],
     ],
