@@ -565,15 +565,15 @@ document.addEventListener('DOMContentLoaded', function() {
         // Render stage and section labels
         itemsToRender.forEach(function(item) {
             if (item.type === 'stage') {
-                var sx = Number(item.x || 250);
-                var sy = Number(item.y || 10);
-                var sw = Number(item.width || 400);
-                var sh = Number(item.height || 36);
-                expandBounds(sx, sy, sw, sh);
+                var sx = Number(item.x || 0);
+                var sy = Number(item.y || 0);
+                var sw = 240;
+                var sh = 50;
+                expandBounds(sx - sw / 2, sy - sh / 2, sw, sh);
 
                 svg.appendChild(createSvgEl('rect', {
-                    x: sx,
-                    y: sy,
+                    x: sx - sw / 2,
+                    y: sy - sh / 2,
                     width: sw,
                     height: sh,
                     rx: 6,
@@ -581,8 +581,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 }));
 
                 var stText = createSvgEl('text', {
-                    x: sx + sw / 2,
-                    y: sy + sh / 2 + 4,
+                    x: sx,
+                    y: sy + 5,
                     'text-anchor': 'middle',
                     fill: '#ffffff',
                     'font-size': 13,
