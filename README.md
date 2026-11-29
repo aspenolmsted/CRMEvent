@@ -12,6 +12,8 @@
 
 Each SuiteCRM Ticket Type has a **Seat Type**, **Ticket Price**, and **Event**. Open an event and use its **Ticket Types** subpanel to create or edit the event's ticket tiers; the subpanel shows each tier's seat type and price. Create ticket types for each event and seat type (for example, a VIP tier and a Standard tier). Existing ticket types default to Standard; update them or create additional types for other seat types. In Joomla, customers can choose a tier for each seat type, select seats across multiple types, and are charged the sum of the matching ticket prices. The chosen tier is recorded on each event seat and the registration keeps a seat-to-tier map.
 
+In the Venue Seating Map Designer, click a stage, table, or seating section to edit its label and applicable layout settings; drag it to change its position. Save the map to persist the layout and regenerate the venue's seat templates.
+
 After installing an update that adds pricing fields, run SuiteCRM **Quick Repair and Rebuild** so the `ev_ticket_types` and `ev_registrations` tables are updated.
 
 ---
