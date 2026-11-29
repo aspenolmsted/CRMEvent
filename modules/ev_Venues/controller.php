@@ -10,15 +10,30 @@ class ev_VenuesController extends SugarController
     {
         $this->view = 'mapeditor';
     }
-
     public function action_savemap()
     {
-        global $db, $current_user;
+        try {
+            global $db, $current_user;
 
-        $venueId = $_REQUEST['record'] ?? '';
-        $layoutJson = $_REQUEST['layout_json'] ?? '{"items":[]}';
-        $layoutJson = html_entity_decode($layoutJson, ENT_QUOTES, 'UTF-8');
+            $venueId = $_REQUEST['record'] ?? '';
+            $rawInput = $_POST['layout_json'] ?? ($_REQUEST['layout_json'] ?? '{"items":[]}');
 
+            if (strpos($rawInput, 'B64:') === 0) {
+                $layoutJson = base64_decode(substr($rawInput, 4)) ?: '{"items":[]}';
+            } else {
+                $layoutJson = html_entity_decode($rawInput, ENT_QUOTES, 'UTF-8');
+            }
+
+            // ... keep your existing bean save & seat generation logic here ...
+
+        } catch (\Throwable $e) {
+            header('Content-Type: text/plain; charset=UTF-8', true, 500);
+            echo "SAVEMAP ERROR:\n";
+            echo $e->getMessage() . "\n";
+            echo "File: " . $e->getFile() . " (Line " . $e->getLine() . ")\n\n";
+            echo $e->getTraceAsString();
+            exit;
+        }
         $venue = BeanFactory::getBean('ev_Venues', $venueId);
         if (!$venue || empty($venue->id)) {
             SugarApplication::redirect('index.php?module=ev_Venues&action=index');
@@ -28,6 +43,9 @@ class ev_VenuesController extends SugarController
         $decoded = json_decode($layoutJson, true);
         if (!is_array($decoded) || !isset($decoded['items'])) {
             $decoded = ['items' => []];
+        }
+        if (!isset($decoded['areas']) || !is_array($decoded['areas'])) {
+            $decoded['areas'] = [];
         }
 
         $venue->layout_json = json_encode($decoded);
