@@ -281,6 +281,8 @@ class ev_VenuesViewMapeditor extends SugarView
                     var rows = item.rows || 3;
                     var cols = item.cols || 8;
                     var startRow = item.start_row || 'A';
+                    var startSeatNumber = item.start_seat_number === undefined ? 1 : Number(item.start_seat_number);
+                    var seatIncrement = item.seat_increment === undefined ? 1 : Number(item.seat_increment);
                     var angleDeg = parseFloat(item.angle) || 0;
                     var curveDeg = parseFloat(item.curve) || 0;
                     var angleRad = (angleDeg * Math.PI) / 180;
@@ -303,7 +305,7 @@ class ev_VenuesViewMapeditor extends SugarView
                                 seats.push({
                                     row: rLabel,
                                     col: c + 1,
-                                    seat_number: (Number(item.start_seat_number) || 1) + c * (Number(item.seat_increment) || 1),
+                                    seat_number: startSeatNumber + c * seatIncrement,
                                     dx: Math.round(rotX),
                                     dy: Math.round(rotY)
                                 });
@@ -321,7 +323,7 @@ class ev_VenuesViewMapeditor extends SugarView
                                 seats.push({
                                     row: rLabel,
                                     col: c + 1,
-                                    seat_number: (Number(item.start_seat_number) || 1) + c * (Number(item.seat_increment) || 1),
+                                    seat_number: startSeatNumber + c * seatIncrement,
                                     dx: Math.round(rotX),
                                     dy: Math.round(rotY)
                                 });

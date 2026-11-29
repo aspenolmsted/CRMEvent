@@ -63,18 +63,24 @@ class ev_VenuesController extends SugarController
 
             if ($type === 'table') {
                 $seatsCount = max(1, (int) ($item['seats'] ?? 8));
+                $startSeatNumber = (int) ($item['start_seat_number'] ?? 1);
+                $seatIncrement = (int) ($item['seat_increment'] ?? 1);
+                if ($seatIncrement === 0) {
+                    $seatIncrement = 1;
+                }
                 $radius = 38;
-                for ($s = 1; $s <= $seatsCount; $s++) {
-                    $angle = (2 * M_PI * ($s - 1)) / $seatsCount;
+                for ($seatIndex = 0; $seatIndex < $seatsCount; $seatIndex++) {
+                    $seatNumber = $startSeatNumber + ($seatIndex * $seatIncrement);
+                    $angle = (2 * M_PI * $seatIndex) / $seatsCount;
                     $sx = (int) round($x + $radius * cos($angle));
                     $sy = (int) round($y + $radius * sin($angle));
 
                     $seat = BeanFactory::newBean('ev_VenueSeats');
-                    $seat->name = "{$label} - Seat {$s}";
+                    $seat->name = "{$label} - Seat {$seatNumber}";
                     $seat->venue_id = $venue->id;
                     $seat->section_name = $label;
                     $seat->row_label = $label;
-                    $seat->seat_number = (string) $s;
+                    $seat->seat_number = (string) $seatNumber;
                     $seat->seat_type = $seatType;
                     $seat->pos_x = $sx;
                     $seat->pos_y = $sy;
@@ -85,6 +91,11 @@ class ev_VenuesController extends SugarController
             } elseif ($type === 'grid') {
                 $rows = max(1, (int) ($item['rows'] ?? 4));
                 $cols = max(1, (int) ($item['cols'] ?? 8));
+                $startSeatNumber = (int) ($item['start_seat_number'] ?? 1);
+                $seatIncrement = (int) ($item['seat_increment'] ?? 1);
+                if ($seatIncrement === 0) {
+                    $seatIncrement = 1;
+                }
                 $startRow = strtoupper(preg_replace('/[^A-Za-z]/', '', $item['start_row'] ?? 'A')) ?: 'A';
                 $angleDeg = (float) ($item['angle'] ?? 0);
                 $curveDeg = (float) ($item['curve'] ?? 0);
@@ -98,6 +109,7 @@ class ev_VenuesController extends SugarController
                         $rowLabel = $this->rowIndexToLabel($startRow, $r);
                         $radius = $baseRadius + $r * $spacing;
                         for ($c = 1; $c <= $cols; $c++) {
+                            $seatNumber = $startSeatNumber + (($c - 1) * $seatIncrement);
                             $t = (($c - 1) / ($cols - 1)) - 0.5;
                             $theta = $t * $curveRad;
                             $localX = $radius * sin($theta);
@@ -106,11 +118,11 @@ class ev_VenuesController extends SugarController
                             $sy = (int) round($y + ($localX * sin($angleRad) + $localY * cos($angleRad)));
 
                             $seat = BeanFactory::newBean('ev_VenueSeats');
-                            $seat->name = "{$label} {$rowLabel}-{$c}";
+                            $seat->name = "{$label} {$rowLabel}-{$seatNumber}";
                             $seat->venue_id = $venue->id;
                             $seat->section_name = $label;
                             $seat->row_label = $rowLabel;
-                            $seat->seat_number = (string) $c;
+                            $seat->seat_number = (string) $seatNumber;
                             $seat->seat_type = $seatType;
                             $seat->pos_x = $sx;
                             $seat->pos_y = $sy;
@@ -124,17 +136,18 @@ class ev_VenuesController extends SugarController
                     for ($r = 0; $r < $rows; $r++) {
                         $rowLabel = $this->rowIndexToLabel($startRow, $r);
                         for ($c = 1; $c <= $cols; $c++) {
+                            $seatNumber = $startSeatNumber + (($c - 1) * $seatIncrement);
                             $localX = (($c - 1) * $spacing) - $halfW;
                             $localY = $r * $spacing;
                             $sx = (int) round($x + ($localX * cos($angleRad) - $localY * sin($angleRad)));
                             $sy = (int) round($y + ($localX * sin($angleRad) + $localY * cos($angleRad)));
 
                             $seat = BeanFactory::newBean('ev_VenueSeats');
-                            $seat->name = "{$label} {$rowLabel}-{$c}";
+                            $seat->name = "{$label} {$rowLabel}-{$seatNumber}";
                             $seat->venue_id = $venue->id;
                             $seat->section_name = $label;
                             $seat->row_label = $rowLabel;
-                            $seat->seat_number = (string) $c;
+                            $seat->seat_number = (string) $seatNumber;
                             $seat->seat_type = $seatType;
                             $seat->pos_x = $sx;
                             $seat->pos_y = $sy;

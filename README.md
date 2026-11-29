@@ -14,6 +14,8 @@ Each SuiteCRM Ticket Type has a **Seat Type**, **Ticket Price**, and **Event**. 
 
 In the Venue Seating Map Designer, click a stage, table, or seating section to edit its label and applicable layout settings; drag it to change its position. Save the map to persist the layout and regenerate the venue's seat templates.
 
+Row sections and banquet tables support a configurable starting seat number and seat increment. The increment can be negative (for example, starting at 8 with an increment of -2 generates 8, 6, 4, 2).
+
 After installing an update that adds pricing fields, run SuiteCRM **Quick Repair and Rebuild** so the `ev_ticket_types` and `ev_registrations` tables are updated.
 
 ---

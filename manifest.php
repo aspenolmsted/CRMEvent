@@ -19,9 +19,9 @@ $manifest = array(
     'icon' => '',
     'is_uninstallable' => true,
     'name' => 'CRMEvent',
-    'published_date' => '2026-11-29 18:46:00',
+    'published_date' => '2026-11-29 18:53:00',
     'type' => 'module',
-    'version' => '1.0.9',
+    'version' => '1.0.10',
     'remove_tables' => 'prompt',
 );
 
