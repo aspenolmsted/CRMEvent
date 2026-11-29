@@ -6,58 +6,61 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Http\HttpFactory;
+use Joomla\Registry\Registry;
 
 class SuiteCrmClient
 {
-    private string $endpoint;
-    private string $baseUrl;
-    private string $username;
-    private string $passwordHash;
+    private Registry $params;
     private ?string $sessionId = null;
 
-    public function __construct()
+    public function __construct(?Registry $params = null)
     {
-        $params = ComponentHelper::getParams('com_crmevent');
-        $this->baseUrl = rtrim((string) $params->get('suitecrm_url', ''), '/');
-        $this->endpoint = $this->baseUrl . '/service/v4_1/rest.php';
-        $this->username = (string) $params->get('suitecrm_user', '');
-        $this->passwordHash = md5((string) $params->get('suitecrm_password', ''));
+        $this->params = $params ?: ComponentHelper::getParams('com_crmevent');
+    }
+
+    public function getParams(): Registry
+    {
+        return $this->params;
+    }
+
+    private function getBaseUrl(): string
+    {
+        $rawUrl = trim((string) $this->params->get('suitecrm_url', ''));
+        $baseUrl = preg_replace('#/(index\.php|service/v4_1/rest\.php)$#i', '', rtrim($rawUrl, '/'));
+        if ($baseUrl === '') {
+            throw new \RuntimeException('SuiteCRM URL is not configured in CRMEvent component options.');
+        }
+        return $baseUrl;
     }
 
     private function call(string $method, array $restData): array
     {
-        if ($this->baseUrl === '') {
-            throw new \RuntimeException('SuiteCRM URL is not configured in CRMEvent component options.');
-        }
-
+        $endpoint = $this->getBaseUrl() . '/service/v4_1/rest.php';
         $http = (new HttpFactory())->getHttp();
-        $postFields = array(
+        $response = $http->post($endpoint, array(
             'method'        => $method,
             'input_type'    => 'JSON',
             'response_type' => 'JSON',
             'rest_data'     => json_encode($restData),
-        );
+        ));
 
-        $response = $http->post($this->endpoint, $postFields);
         if ($response->code !== 200) {
-            $mod = isset($restData['module_name']) ? ' [' . $restData['module_name'] . ' / ' . $method . ']' : ' [' . $method . ']';
-            throw new \RuntimeException('SuiteCRM API HTTP error ' . $response->code . $mod);
+            throw new \RuntimeException('SuiteCRM API HTTP error ' . $response->code);
         }
 
         $decoded = json_decode((string) $response->body, true);
         if (!is_array($decoded)) {
-            throw new \RuntimeException('Invalid JSON returned by SuiteCRM API.');
+            throw new \RuntimeException('Invalid JSON response from SuiteCRM.');
         }
 
         if (isset($decoded['name'], $decoded['number']) && !isset($decoded['id']) && !isset($decoded['entry_list'])) {
-            $mod = isset($restData['module_name']) ? ' [' . $restData['module_name'] . ' / ' . $method . ']' : ' [' . $method . ']';
-            throw new \RuntimeException('SuiteCRM API error' . $mod . ': ' . ($decoded['description'] ?? $decoded['name']));
+            throw new \RuntimeException('SuiteCRM API error: ' . ($decoded['description'] ?? $decoded['name']));
         }
 
         return $decoded;
     }
 
-    public function login(): string
+    private function login(): string
     {
         if ($this->sessionId !== null) {
             return $this->sessionId;
@@ -65,14 +68,14 @@ class SuiteCrmClient
 
         $res = $this->call('login', array(
             'user_auth' => array(
-                'user_name' => $this->username,
-                'password'  => $this->passwordHash,
+                'user_name' => (string) $this->params->get('suitecrm_user', ''),
+                'password'  => md5((string) $this->params->get('suitecrm_password', '')),
             ),
             'application_name' => 'Joomla_CRMEvent',
         ));
 
         if (empty($res['id'])) {
-            throw new \RuntimeException('Failed to authenticate with SuiteCRM REST API.');
+            throw new \RuntimeException('Failed to authenticate with SuiteCRM.');
         }
 
         $this->sessionId = (string) $res['id'];
@@ -94,105 +97,59 @@ class SuiteCrmClient
         return $rows;
     }
 
-    private function fetchAllEntries(string $moduleName, array $selectFields, int $batchSize = 500): array
-    {
-        $session = $this->login();
-        $all = array();
-        $offset = 0;
-
-        while (true) {
-            $res = $this->call('get_entry_list', array(
-                'session'                   => $session,
-                'module_name'               => $moduleName,
-                'query'                     => '',
-                'order_by'                  => '',
-                'offset'                    => $offset,
-                'select_fields'             => $selectFields,
-                'link_name_to_fields_array' => array(),
-                'max_results'               => $batchSize,
-                'deleted'                   => 0,
-            ));
-
-            $batch = $this->flattenEntryList($res);
-            foreach ($batch as $row) {
-                $all[] = $row;
-            }
-
-            if (count($batch) < $batchSize) {
-                break;
-            }
-            $offset += $batchSize;
-        }
-
-        return $all;
-    }
-
-    private function findEntryById(string $moduleName, string $recordId, array $selectFields): ?array
-    {
-        foreach ($this->fetchAllEntries($moduleName, $selectFields, 200) as $row) {
-            if (($row['id'] ?? '') === $recordId) {
-                return $row;
-            }
-        }
-        return null;
-    }
-
     public function getPublicEvents(): array
     {
-        $events = $this->fetchAllEntries('FP_events', array(
-            'id',
-            'name',
-            'date_start',
-            'date_end',
-            'description',
-            'venue_id_c',
-            'capacity_c',
-            'seats_remaining_c',
-            'registration_deadline_c',
-            'is_public_c',
-        ), 100);
+        $session = $this->login();
+        $res = $this->call('get_entry_list', array(
+            'session'                   => $session,
+            'module_name'               => 'FP_events',
+            'query'                     => '',
+            'order_by'                  => 'date_start ASC',
+            'offset'                    => 0,
+            'select_fields'             => array(
+                'id', 'name', 'date_start', 'date_end', 'description',
+                'venue_id_c', 'capacity_c', 'seats_remaining_c', 'is_public_c',
+            ),
+            'link_name_to_fields_array' => array(),
+            'max_results'               => 200,
+            'deleted'                   => 0,
+        ));
 
-        $filtered = array_values(array_filter($events, static function (array $ev): bool {
-            return !isset($ev['is_public_c']) || $ev['is_public_c'] === '' || (string) $ev['is_public_c'] === '1';
-        }));
-
-        usort($filtered, static function (array $a, array $b): int {
-            return strcmp((string) ($a['date_start'] ?? ''), (string) ($b['date_start'] ?? ''));
-        });
-
-        return $filtered;
+        $events = array();
+        foreach ($this->flattenEntryList($res) as $row) {
+            $isPublic = isset($row['is_public_c']) ? (string) $row['is_public_c'] : '';
+            if ($isPublic === '' || $isPublic === '1') {
+                $events[] = $row;
+            }
+        }
+        return $events;
     }
 
-    public function getEventSeatMapData(string $eventId): array
+    public function getEventSeatMap(string $eventId): array
     {
-        $safeEventId = preg_replace('/[^a-zA-Z0-9\-]/', '', $eventId);
-        if ($safeEventId === '') {
+        $cleanId = preg_replace('/[^a-zA-Z0-9\-]/', '', $eventId);
+        if ($cleanId === '') {
             throw new \RuntimeException('Invalid event ID.');
         }
 
-        if ($this->baseUrl === '') {
-            throw new \RuntimeException('SuiteCRM URL is not configured in CRMEvent component options.');
-        }
-
-        $url = $this->baseUrl . '/index.php?entryPoint=crmevent_publicmap&event_id=' . urlencode($safeEventId);
+        $url = $this->getBaseUrl() . '/index.php?entryPoint=crmevent_publicmap&event_id=' . urlencode($cleanId);
         $http = (new HttpFactory())->getHttp();
         $response = $http->get($url);
 
         $decoded = json_decode((string) $response->body, true);
         if ($response->code !== 200 || !is_array($decoded)) {
-            $errMsg = is_array($decoded) && isset($decoded['error'])
+            $errMsg = is_array($decoded) && !empty($decoded['error'])
                 ? $decoded['error']
                 : ('Failed to load seat map (HTTP ' . $response->code . ').');
             throw new \RuntimeException($errMsg);
         }
 
-        return array(
-            'event'        => isset($decoded['event']) ? $decoded['event'] : array(),
-            'venue_name'   => isset($decoded['venue_name']) ? $decoded['venue_name'] : '',
-            'layout'       => isset($decoded['layout']) ? $decoded['layout'] : array('items' => array()),
-            'seats'        => isset($decoded['seats']) ? $decoded['seats'] : array(),
-            'ticket_types' => isset($decoded['ticket_types']) ? $decoded['ticket_types'] : array(),
-        );
+        return $decoded;
+    }
+
+    public function getEventSeatMapData(string $eventId): array
+    {
+        return $this->getEventSeatMap($eventId);
     }
 
     public function findOrCreateContact(string $firstName, string $lastName, string $email, string $phone = ''): string
@@ -236,100 +193,145 @@ class SuiteCrmClient
         ));
 
         if (empty($createRes['id'])) {
-            throw new \RuntimeException('Unable to create Contact record in SuiteCRM.');
+            throw new \RuntimeException('Unable to create Contact in SuiteCRM.');
         }
 
         return (string) $createRes['id'];
     }
 
-    public function createMultiSeatRegistration(array $payload): array
+    /**
+     * Validates seats and creates a Pending (or Confirmed if free/offline) ev_Registrations record.
+     */
+    public function createPendingRegistration(array $payload): array
     {
-        $session = $this->login();
-        $params = ComponentHelper::getParams('com_crmevent');
-        $defaultStatus = (string) $params->get('default_reg_status', 'Confirmed');
+        $eventId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($payload['event_id'] ?? ''));
+        $ticketTypeId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($payload['ticket_type_id'] ?? ''));
+        $seatIds = isset($payload['seat_ids']) && is_array($payload['seat_ids']) ? $payload['seat_ids'] : array();
 
-        $rawSeatIds = isset($payload['seat_ids']) ? $payload['seat_ids'] : array();
-        $seatIds = array_values(array_filter(array_map('trim', $rawSeatIds)));
-        if (empty($seatIds)) {
+        if ($eventId === '' || empty($seatIds)) {
             throw new \RuntimeException('Please select at least one seat.');
         }
 
-        $safeEventId = preg_replace('/[^a-zA-Z0-9\-]/', '', $payload['event_id']);
-        $allEventSeats = $this->fetchAllEntries(
-            'ev_EventSeats',
-            array('id', 'name', 'event_id', 'seat_status'),
-            500
-        );
+        $mapData = $this->getEventSeatMap($eventId);
+        $seatsById = array();
+        foreach (($mapData['seats'] ?? array()) as $s) {
+            $seatsById[$s['id']] = $s;
+        }
 
-        $liveSeats = array();
-        foreach ($allEventSeats as $row) {
-            if (($row['event_id'] ?? '') === $safeEventId) {
-                $liveSeats[$row['id']] = $row;
+        $selectedLabels = array();
+        $cleanSeatIds = array();
+        foreach ($seatIds as $rawSeatId) {
+            $sid = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) $rawSeatId);
+            if (!isset($seatsById[$sid])) {
+                throw new \RuntimeException('One or more selected seats do not exist for this event.');
+            }
+            if (($seatsById[$sid]['seat_status'] ?? '') !== 'Available') {
+                throw new \RuntimeException('Seat ' . $seatsById[$sid]['name'] . ' is no longer available.');
+            }
+            $cleanSeatIds[] = $sid;
+            $selectedLabels[] = $seatsById[$sid]['name'];
+        }
+
+        $unitPrice = 0.0;
+        foreach (($mapData['ticket_types'] ?? array()) as $tt) {
+            if ($tt['id'] === $ticketTypeId) {
+                $unitPrice = (float) $tt['price'];
+                break;
             }
         }
 
-        $seatNames = array();
-        foreach ($seatIds as $sid) {
-            if (!isset($liveSeats[$sid])) {
-                throw new \RuntimeException('One or more selected seats could not be found.');
-            }
-            if ($liveSeats[$sid]['seat_status'] !== 'Available') {
-                throw new \RuntimeException('Seat ' . $liveSeats[$sid]['name'] . ' is no longer available. Please choose another seat.');
-            }
-            $seatNames[] = $liveSeats[$sid]['name'];
-        }
-
-        $contactId = $this->findOrCreateContact(
-            $payload['first_name'],
-            $payload['last_name'],
-            $payload['email'],
-            isset($payload['phone']) ? $payload['phone'] : ''
-        );
-
-        $quantity = count($seatIds);
-        $unitPrice = (float) (isset($payload['unit_price']) ? $payload['unit_price'] : 0);
+        $quantity = count($cleanSeatIds);
         $totalAmount = round($unitPrice * $quantity, 2);
 
-        $regRes = $this->call('set_entry', array(
+        $firstName = trim((string) ($payload['first_name'] ?? ''));
+        $lastName  = trim((string) ($payload['last_name'] ?? ''));
+        $email     = trim((string) ($payload['email'] ?? ''));
+        $phone     = trim((string) ($payload['phone'] ?? ''));
+        $badgeName = trim((string) ($payload['badge_name'] ?? ($firstName . ' ' . $lastName)));
+
+        $contactId = $this->findOrCreateContact($firstName, $lastName, $email, $phone);
+        $session = $this->login();
+
+        $gatewayDriver = (string) $this->params->get('payment_gateway', 'none');
+        $requiresCharge = ($gatewayDriver !== 'none' && $totalAmount > 0);
+        $initialStatus = $requiresCharge
+            ? 'Pending'
+            : (string) $this->params->get('default_registration_status', 'Confirmed');
+
+        $eventName = $mapData['event']['name'] ?? 'Event';
+        $regName = $eventName . ' - ' . $firstName . ' ' . $lastName . ' (' . implode(', ', $selectedLabels) . ')';
+
+        $res = $this->call('set_entry', array(
             'session'         => $session,
             'module_name'     => 'ev_Registrations',
             'name_value_list' => array(
-                array('name' => 'event_id', 'value' => $safeEventId),
-                array('name' => 'ticket_type_id', 'value' => isset($payload['ticket_type_id']) ? $payload['ticket_type_id'] : ''),
+                array('name' => 'name', 'value' => $regName),
+                array('name' => 'event_id', 'value' => $eventId),
                 array('name' => 'contact_id', 'value' => $contactId),
-                array('name' => 'purchased_by_contact_id', 'value' => $contactId),
-                array('name' => 'event_seat_id', 'value' => $seatIds[0]),
-                array('name' => 'selected_seat_ids', 'value' => implode(',', $seatIds)),
-                array('name' => 'assigned_seats_summary', 'value' => implode(', ', $seatNames)),
+                array('name' => 'ticket_type_id', 'value' => $ticketTypeId),
                 array('name' => 'quantity', 'value' => $quantity),
-                array('name' => 'amount_paid', 'value' => $totalAmount),
-                array('name' => 'registration_status', 'value' => $defaultStatus),
-                array('name' => 'badge_name', 'value' => trim($payload['first_name'] . ' ' . $payload['last_name'])),
-                array('name' => 'dietary_restrictions', 'value' => trim(isset($payload['dietary_restrictions']) ? $payload['dietary_restrictions'] : '')),
+                array('name' => 'amount_paid', 'value' => $requiresCharge ? 0 : $totalAmount),
+                array('name' => 'registration_status', 'value' => $initialStatus),
+                array('name' => 'badge_name', 'value' => $badgeName),
+                array('name' => 'selected_seat_ids', 'value' => json_encode($cleanSeatIds)),
+                array('name' => 'assigned_seats_summary', 'value' => implode(', ', $selectedLabels)),
+                array('name' => 'payment_gateway', 'value' => $gatewayDriver),
             ),
         ));
 
-        if (empty($regRes['id'])) {
-            throw new \RuntimeException('SuiteCRM failed to save the registration record.');
-        }
-
-        $savedRow = $this->findEntryById(
-            'ev_Registrations',
-            (string) $regRes['id'],
-            array('id', 'name', 'checkin_token', 'assigned_seats_summary', 'quantity', 'amount_paid', 'registration_status')
-        );
-
-        if ($savedRow !== null) {
-            return $savedRow;
+        if (empty($res['id'])) {
+            throw new \RuntimeException('Failed to create registration in SuiteCRM.');
         }
 
         return array(
-            'id'                     => $regRes['id'],
-            'name'                   => $regRes['id'],
-            'assigned_seats_summary' => implode(', ', $seatNames),
-            'quantity'               => $quantity,
-            'amount_paid'            => $totalAmount,
-            'registration_status'    => $defaultStatus,
+            'registration_id' => (string) $res['id'],
+            'event_id'        => $eventId,
+            'event_name'      => $eventName,
+            'seats'           => $selectedLabels,
+            'quantity'        => $quantity,
+            'total_amount'    => $totalAmount,
+            'requires_charge' => $requiresCharge,
+            'status'          => $initialStatus,
         );
+    }
+
+    public function finalizeRegistrationPayment(string $registrationId, float $amountPaid, string $transactionRef = '', string $status = ''): void
+    {
+        $session = $this->login();
+        $finalStatus = $status !== ''
+            ? $status
+            : (string) $this->params->get('default_registration_status', 'Confirmed');
+
+        $fields = array(
+            array('name' => 'id', 'value' => $registrationId),
+            array('name' => 'registration_status', 'value' => $finalStatus),
+            array('name' => 'amount_paid', 'value' => round($amountPaid, 2)),
+        );
+
+        if ($transactionRef !== '') {
+            $fields[] = array('name' => 'transaction_id', 'value' => $transactionRef);
+            $fields[] = array('name' => 'description', 'value' => 'Payment Transaction Ref: ' . $transactionRef);
+        }
+
+        $this->call('set_entry', array(
+            'session'         => $session,
+            'module_name'     => 'ev_Registrations',
+            'name_value_list' => $fields,
+        ));
+    }
+
+    public function cancelFailedRegistration(string $registrationId, string $reason): void
+    {
+        $session = $this->login();
+        $this->call('set_entry', array(
+            'session'         => $session,
+            'module_name'     => 'ev_Registrations',
+            'name_value_list' => array(
+                array('name' => 'id', 'value' => $registrationId),
+                array('name' => 'registration_status', 'value' => 'Cancelled'),
+                array('name' => 'selected_seat_ids', 'value' => '[]'),
+                array('name' => 'description', 'value' => 'Payment failed/cancelled: ' . $reason),
+            ),
+        ));
     }
 }

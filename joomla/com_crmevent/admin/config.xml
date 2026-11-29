@@ -1,35 +1,115 @@
 <?xml version="1.0" encoding="utf-8"?>
 <config>
-    <fieldset name="suitecrm" label="SuiteCRM Connection Settings" description="Configure your SuiteCRM 7.14 REST v4_1 credentials.">
+    <administration>
+      <menu>COM_CRMEVENT</menu>
+      <files folder="admin">
+        <filename>config.xml</filename>
+        <folder>services</folder>
+        <folder>src</folder>
+        <folder>tmpl</folder>
+      </files>
+    </administration>
+    <fieldset name="suitecrm" label="SuiteCRM Connection Settings">
         <field
             name="suitecrm_url"
             type="url"
             label="SuiteCRM Base URL"
-            description="Example: https://www.alliance.biz/suitecrm (no trailing slash)"
+            description="Base URL of your SuiteCRM instance (e.g., https://suitecrm.alliance.biz)."
             required="true"
         />
         <field
             name="suitecrm_user"
             type="text"
-            label="API Username"
-            description="SuiteCRM user account with permissions on FP_events, ev_Venues, ev_VenueSeats, ev_EventSeats, ev_TicketTypes, ev_Registrations, and Contacts."
+            label="SuiteCRM API Username"
             required="true"
         />
         <field
             name="suitecrm_password"
             type="password"
-            label="API Password"
-            description="Plaintext password (hashed to MD5 automatically for SuiteCRM REST v4_1 login)."
+            label="SuiteCRM API Password"
             required="true"
         />
         <field
-            name="default_reg_status"
+            name="default_registration_status"
             type="list"
-            label="Default Registration Status"
+            label="Default Registration Status (Paid / Confirmed)"
             default="Confirmed"
         >
-            <option value="Confirmed">Confirmed (Immediately Reserves Seats)</option>
-            <option value="Pending">Pending Payment (Holds Seats)</option>
+            <option value="Confirmed">Confirmed</option>
+            <option value="Pending">Pending</option>
         </field>
+    </fieldset>
+
+    <fieldset name="payments" label="Payment Gateway Settings">
+        <field
+            name="payment_gateway"
+            type="list"
+            label="Payment Processor"
+            default="none"
+        >
+            <option value="none">None (Free / Offline Reservation Only)</option>
+            <option value="stripe">Stripe (PaymentIntents)</option>
+            <option value="paypal_express">PayPal Express Checkout</option>
+        </field>
+        <field
+            name="gateway_test_mode"
+            type="radio"
+            label="Sandbox / Test Mode"
+            default="1"
+            class="btn-group btn-group-yesno"
+        >
+            <option value="1">Yes (Test)</option>
+            <option value="0">No (Live)</option>
+        </field>
+        <field
+            name="currency"
+            type="text"
+            label="Currency Code"
+            default="USD"
+        />
+        <field
+            name="stripe_publishable_key"
+            type="text"
+            label="Stripe Publishable Key (pk_...)"
+            showon="payment_gateway:stripe"
+        />
+        <field
+            name="stripe_secret_key"
+            type="text"
+            maxlength="255"
+            class="input-xxlarge"
+            label="Stripe Secret Key (sk_...)"
+            showon="payment_gateway:stripe"
+        />
+        <field
+            name="paypal_username"
+            type="text"
+            label="PayPal API Username"
+            showon="payment_gateway:paypal_express"
+        />
+        <field
+            name="paypal_password"
+            type="password"
+            label="PayPal API Password"
+            showon="payment_gateway:paypal_express"
+        />
+        <field
+            name="paypal_signature"
+            type="password"
+            label="PayPal API Signature"
+            showon="payment_gateway:paypal_express"
+        />
+    </fieldset>
+
+    <fieldset name="permissions" label="JCONFIG_PERMISSIONS_LABEL">
+        <field
+            name="rules"
+            type="rules"
+            label="JCONFIG_PERMISSIONS_LABEL"
+            filter="rules"
+            validate="rules"
+            component="com_crmevent"
+            section="component"
+        />
     </fieldset>
 </config>

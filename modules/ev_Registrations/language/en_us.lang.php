@@ -54,4 +54,5 @@ $mod_strings = [
     'LBL_CHECKED_IN_AT' => 'Checked In At',
     'LBL_BADGE_NAME' => 'Badge Name',
     'LBL_DIETARY_RESTRICTIONS' => 'Dietary / Accessibility Notes',
-];
+    'LBL_PAYMENT_GATEWAY' => 'Payment Gateway',
+    ];

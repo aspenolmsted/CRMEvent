@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <extension type="component" method="upgrade">
-    <name>COM_CRMEVENT</name>
-    <author>Alliance Consulting</author>
-    <creationDate>2026-11</creationDate>
-    <copyright>Copyright (C) 2026 Alliance Consulting. All rights reserved.</copyright>
-    <license>GNU General Public License version 3 or later</license>
-    <version>1.0.0</version>
-    <description>Public event listing and interactive SVG assigned-seat ticket registration integrated with SuiteCRM CRMEvent.</description>
+    <name>com_crmevent</name>
+    <author>Aspen Olmsted</author>
+    <creationDate>2026-11-28</creationDate>
+    <copyright>Copyright (C) 2026 Alliance.biz. All rights reserved.</copyright>
+    <license>GNU General Public License version 2 or later</license>
+    <version>2.1.0</version>
+    <description>Interactive venue seat map, event listing, and multi-seat ticket checkout integrated with SuiteCRM CRMEvent and Omnipay.</description>
     <namespace path="src">Alliance\Component\Crmevent</namespace>
 
     <files folder="site">
@@ -15,7 +15,7 @@
     </files>
 
     <administration>
-        <menu link="option=com_crmevent">CRMEvent</menu>
+        <menu>COM_CRMEVENT</menu>
         <files folder="admin">
             <filename>config.xml</filename>
             <folder>services</folder>

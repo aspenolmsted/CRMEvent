@@ -1,153 +1,159 @@
 <?php
 
-$manifest = [
-    'acceptable_sugar_versions' => [
-        '^6\.5\.[0-9]+$',
-        '^7\.[0-9]+\.[0-9]+$',
-        '^8\.[0-9]+\.[0-9]+$',
-    ],
-    'acceptable_sugar_flavors' => ['CE'],
-    'readme' => '',
-    'key' => 'ev',
+$manifest = array(
+    'acceptable_sugar_versions' => array(
+        'regex_matches' => array(
+            '^6\.5\.[0-9]+$',
+            '^7\.[0-9]+\.[0-9]+$', '^8\.[0-9]+\.[0-9]+$',
+        ),
+    ),
+    'acceptable_sugar_flavors' => array(
+        'CE',
+        'PRO',
+        'ENT',
+    ),
+    'readme' => 'README.md',
+    'key' => 'ev_events',
     'author' => 'Aspen Olmsted',
-    'description' => 'Event Ticketing, Registration, and Interactive Venue Seating Map extension for SuiteCRM (extends FP_events with ev_TicketTypes, ev_Registrations, ev_Venues, ev_VenueSeats, and ev_EventSeats).',
+    'description' => 'Event ticketing, registration, interactive SVG venue seat maps, public JSON endpoint, and payment gateway tracking for SuiteCRM.',
     'icon' => '',
     'is_uninstallable' => true,
     'name' => 'CRMEvent',
-    'published_date' => '2026-11-27 00:00:00',
+    'published_date' => '2026-11-28 11:30:00',
     'type' => 'module',
-    'version' => '2.0.21',
-];
+    'version' => '2.1.2',
+    'remove_tables' => 'prompt',
+);
 
-$installdefs = [
-    'id' => 'CRMEvent_v2_0_0',
-    'beans' => [
-        [
+$installdefs = array(
+    'id' => 'ev_events',
+
+    // 1. Register Custom Beans & Modules
+    'beans' => array(
+        array(
             'module' => 'ev_Venues',
             'class' => 'ev_Venues',
             'path' => 'modules/ev_Venues/ev_Venues.php',
             'tab' => true,
-        ],
-        [
+        ),
+        array(
             'module' => 'ev_VenueSeats',
             'class' => 'ev_VenueSeats',
             'path' => 'modules/ev_VenueSeats/ev_VenueSeats.php',
             'tab' => false,
-        ],
-        [
+        ),
+        array(
             'module' => 'ev_EventSeats',
             'class' => 'ev_EventSeats',
             'path' => 'modules/ev_EventSeats/ev_EventSeats.php',
             'tab' => true,
-        ],
-        [
+        ),
+        array(
             'module' => 'ev_TicketTypes',
             'class' => 'ev_TicketTypes',
             'path' => 'modules/ev_TicketTypes/ev_TicketTypes.php',
             'tab' => true,
-        ],
-        [
+        ),
+        array(
             'module' => 'ev_Registrations',
             'class' => 'ev_Registrations',
             'path' => 'modules/ev_Registrations/ev_Registrations.php',
             'tab' => true,
-        ],
-    ],
-    'copy' => [
-        [
+        ),
+    ),
+
+    // 2. Copy Module Directories & Custom Extensions
+    'copy' => array(
+        array(
             'from' => '<basepath>/modules/ev_Venues',
             'to' => 'modules/ev_Venues',
-        ],
-        [
+        ),
+        array(
             'from' => '<basepath>/modules/ev_VenueSeats',
             'to' => 'modules/ev_VenueSeats',
-        ],
-        [
+        ),
+        array(
             'from' => '<basepath>/modules/ev_EventSeats',
             'to' => 'modules/ev_EventSeats',
-        ],
-        [
+        ),
+        array(
             'from' => '<basepath>/modules/ev_TicketTypes',
             'to' => 'modules/ev_TicketTypes',
-        ],
-        [
+        ),
+        array(
             'from' => '<basepath>/modules/ev_Registrations',
             'to' => 'modules/ev_Registrations',
-        ],
-        [
-            'from' => '<basepath>/custom/Extension/application/Ext/EntryPointRegistry/crmevent_publicmap.php',
-            'to' => 'custom/Extension/application/Ext/EntryPointRegistry/crmevent_publicmap.php',
-        ],
-        [
-            'from' => '<basepath>/custom/Extension/modules/FP_events/Ext/Vardefs/ev_event_registration_fields.php',
-            'to' => 'custom/Extension/modules/FP_events/Ext/Vardefs/ev_event_registration_fields.php',
-        ],
-        [
-            'from' => '<basepath>/custom/Extension/modules/FP_events/Ext/Layoutdefs/ev_event_subpanels.php',
-            'to' => 'custom/Extension/modules/FP_events/Ext/Layoutdefs/ev_event_subpanels.php',
-        ],
-        [
-            'from' => '<basepath>/custom/Extension/modules/Contacts/Ext/Vardefs/ev_contact_registrations_rel.php',
-            'to' => 'custom/Extension/modules/Contacts/Ext/Vardefs/ev_contact_registrations_rel.php',
-        ],
-        [
-            'from' => '<basepath>/custom/Extension/modules/Contacts/Ext/Layoutdefs/ev_contact_subpanels.php',
-            'to' => 'custom/Extension/modules/Contacts/Ext/Layoutdefs/ev_contact_subpanels.php',
-        ],
-    ],
-    'language' => [
-        [
+        ),
+        array(
+            'from' => '<basepath>/custom/Extension/application/Ext/EntryPointRegistry',
+            'to' => 'custom/Extension/application/Ext/EntryPointRegistry',
+        ),
+        array(
+            'from' => '<basepath>/custom/Extension/modules/Contacts',
+            'to' => 'custom/Extension/modules/Contacts',
+        ),
+        array(
+            'from' => '<basepath>/custom/Extension/modules/FP_events',
+            'to' => 'custom/Extension/modules/FP_events',
+        ),
+    ),
+
+    // 3. Language Strings & Dropdown Lists
+    'language' => array(
+        array(
             'from' => '<basepath>/custom/Extension/application/Ext/Language/en_us.ev_events.php',
             'to_module' => 'application',
             'language' => 'en_us',
-        ],
-        [
-            'from' => '<basepath>/custom/Extension/modules/FP_events/Ext/Language/en_us.ev_events.php',
-            'to_module' => 'FP_events',
-            'language' => 'en_us',
-        ],
-        [
+        ),
+        array(
             'from' => '<basepath>/custom/Extension/modules/Contacts/Ext/Language/en_us.ev_events.php',
             'to_module' => 'Contacts',
             'language' => 'en_us',
-        ],
-    ],
-    'logic_hooks' => [
-        [
+        ),
+        array(
+            'from' => '<basepath>/custom/Extension/modules/FP_events/Ext/Language/en_us.ev_events.php',
+            'to_module' => 'FP_events',
+            'language' => 'en_us',
+        ),
+    ),
+
+    // 4. Logic Hooks (Venue Seat Cloning, QR Codes, Seat Reservation & Capacity Rollups)
+    'logic_hooks' => array(
+        array(
             'module' => 'FP_events',
             'hook' => 'after_save',
             'order' => 10,
-            'description' => 'Clone Venue Seats into Event Seats when a Venue is attached to an Event',
+            'description' => 'Clone venue seats to event seats when a venue is assigned to an event',
             'file' => 'modules/ev_Venues/ev_EventVenueHooks.php',
             'class' => 'ev_EventVenueHooks',
             'function' => 'syncVenueSeatsToEvent',
-        ],
-        [
+        ),
+        array(
             'module' => 'ev_Registrations',
             'hook' => 'before_save',
             'order' => 10,
-            'description' => 'Auto-generate confirmation code and QR check-in token on registration save',
+            'description' => 'Generate confirmation code and QR check-in token before saving registration',
             'file' => 'modules/ev_Registrations/ev_RegistrationsHooks.php',
             'class' => 'ev_RegistrationsHooks',
             'function' => 'beforeSaveRegistration',
-        ],
-        [
+        ),
+        array(
             'module' => 'ev_Registrations',
             'hook' => 'after_save',
             'order' => 10,
-            'description' => 'Roll up ticket quantities sold, event remaining seats, sync native attendee link, and reserve assigned seat',
+            'description' => 'Update seat reservation status, ticket counts, and remaining capacity on registration save',
             'file' => 'modules/ev_Registrations/ev_RegistrationsHooks.php',
             'class' => 'ev_RegistrationsHooks',
             'function' => 'afterSaveRegistration',
-        ],
-        [
+        ),
+        array(
             'module' => 'ev_Registrations',
             'hook' => 'after_delete',
             'order' => 10,
-            'description' => 'Recalculate ticket quantities sold, event remaining seats, and release assigned seat after deletion',
+            'description' => 'Release seats and recalculate ticket counts and remaining capacity on registration delete',
             'file' => 'modules/ev_Registrations/ev_RegistrationsHooks.php',
             'class' => 'ev_RegistrationsHooks',
             'function' => 'afterDeleteRegistration',
-        ],
-    ],
-];
+        ),
+    ),
+);

@@ -218,6 +218,20 @@ $dictionary['ev_Registrations'] = [
             'len' => '255',
             'readonly' => true,
         ],
+        'transaction_id' => array(
+            'name' => 'transaction_id',
+            'vname' => 'LBL_TRANSACTION_ID',
+            'type' => 'varchar',
+            'len' => 150,
+            'comment' => 'Payment gateway transaction reference ID',
+        ),
+        'payment_gateway' => array(
+            'name' => 'payment_gateway',
+            'vname' => 'LBL_PAYMENT_GATEWAY',
+            'type' => 'varchar',
+            'len' => 50,
+            'comment' => 'Payment processor driver (e.g., stripe, paypal_express)',
+        ),
     ],
     'relationships' => [
         'fp_events_ev_registrations' => [

@@ -34,7 +34,18 @@ $vsTable    = $vsBean ? $vsBean->table_name : 'ev_venue_seats';
 $esTable    = $esBean ? $esBean->table_name : 'ev_event_seats';
 $ttTable    = $ttBean ? $ttBean->table_name : 'ev_ticket_types';
 
-$hasEventCstm = $db->tableExists($eventTable . '_cstm');
+$tableCheckRes = $db->query("SHOW TABLES LIKE '" . $db->quote($eventTable . '_cstm') . "'");
+$hasEventCstm  = ($tableCheckRes && $db->fetchByAssoc($tableCheckRes)) ? true : false;
+
+$eventCols = array();
+$colRes = $db->query("SHOW COLUMNS FROM `{$eventTable}`");
+if ($colRes) {
+    while ($colRow = $db->fetchByAssoc($colRes)) {
+        if (!empty($colRow['Field'])) {
+            $eventCols[$colRow['Field']] = true;
+        }
+    }
+}
 
 if ($hasEventCstm) {
     $eventSql = "
@@ -47,17 +58,21 @@ if ($hasEventCstm) {
             ec.venue_id_c,
             ec.capacity_c,
             ec.seats_remaining_c,
-            ec.is_public_c,
-            v.name AS venue_name,
-            v.layout_json
-        FROM {$eventTable} e
-        LEFT JOIN {$eventTable}_cstm ec ON ec.id_c = e.id
-        LEFT JOIN {$venueTable} v ON v.id = ec.venue_id_c AND v.deleted = 0
+            ec.is_public_c
+        FROM `{$eventTable}` e
+        LEFT JOIN `{$eventTable}_cstm` ec ON ec.id_c = e.id
         WHERE e.id = '{$escapedEventId}'
           AND e.deleted = 0
         LIMIT 1
     ";
 } else {
+    $venueColExpr = isset($eventCols['venue_id_c'])
+        ? 'e.venue_id_c'
+        : (isset($eventCols['venue_id']) ? 'e.venue_id' : "''");
+    $capColExpr = isset($eventCols['capacity_c']) ? 'e.capacity_c' : '0';
+    $remColExpr = isset($eventCols['seats_remaining_c']) ? 'e.seats_remaining_c' : '0';
+    $pubColExpr = isset($eventCols['is_public_c']) ? 'e.is_public_c' : "'1'";
+
     $eventSql = "
         SELECT
             e.id,
@@ -65,13 +80,11 @@ if ($hasEventCstm) {
             e.date_start,
             e.date_end,
             e.description,
-            '' AS venue_id_c,
-            0 AS capacity_c,
-            0 AS seats_remaining_c,
-            '1' AS is_public_c,
-            '' AS venue_name,
-            '' AS layout_json
-        FROM {$eventTable} e
+            {$venueColExpr} AS venue_id_c,
+            {$capColExpr} AS capacity_c,
+            {$remColExpr} AS seats_remaining_c,
+            {$pubColExpr} AS is_public_c
+        FROM `{$eventTable}` e
         WHERE e.id = '{$escapedEventId}'
           AND e.deleted = 0
         LIMIT 1
@@ -94,17 +107,77 @@ if ($isPublic !== '' && $isPublic !== '1') {
     exit;
 }
 
-$layout = array('items' => array());
-if (!empty($eventRow['layout_json'])) {
-    $rawLayout = html_entity_decode((string) $eventRow['layout_json'], ENT_QUOTES, 'UTF-8');
-    $decodedLayout = json_decode($rawLayout, true);
-    if (is_array($decodedLayout)) {
-        $layout = $decodedLayout;
+// Resolve venue_id even when fp_events_cstm does not exist
+$venueId = trim((string) ($eventRow['venue_id_c'] ?? ''));
+
+// Check Studio relationship join tables if venue_id is still empty
+if ($venueId === '') {
+    $relCandidates = array(
+        'ev_venues_fp_events_1_c' => array('venue_col' => 'ev_venues_fp_events_1ev_venues_ida', 'event_col' => 'ev_venues_fp_events_1fp_events_idb'),
+        'fp_events_ev_venues_1_c' => array('venue_col' => 'fp_events_ev_venues_1ev_venues_idb', 'event_col' => 'fp_events_ev_venues_1fp_events_ida'),
+        'ev_venues_fp_events_c'   => array('venue_col' => 'ev_venues_fp_eventsev_venues_ida',   'event_col' => 'ev_venues_fp_eventsfp_events_idb'),
+    );
+    foreach ($relCandidates as $relTable => $cols) {
+        $relCheck = $db->query("SHOW TABLES LIKE '" . $db->quote($relTable) . "'");
+        if ($relCheck && $db->fetchByAssoc($relCheck)) {
+            $relRes = $db->query(
+                "SELECT `{$cols['venue_col']}` AS venue_id
+                 FROM `{$relTable}`
+                 WHERE `{$cols['event_col']}` = '{$escapedEventId}'
+                   AND deleted = 0
+                 LIMIT 1"
+            );
+            if ($relRes && ($relRow = $db->fetchByAssoc($relRes)) && !empty($relRow['venue_id'])) {
+                $venueId = (string) $relRow['venue_id'];
+                break;
+            }
+        }
     }
 }
 
-$venueName = isset($eventRow['venue_name']) ? (string) $eventRow['venue_name'] : '';
-unset($eventRow['layout_json'], $eventRow['venue_name']);
+// Fallback: derive venue_id directly from ev_event_seats -> ev_venue_seats
+if ($venueId === '') {
+    $seatVenueRes = $db->query(
+        "SELECT vs.venue_id
+         FROM `{$esTable}` es
+         INNER JOIN `{$vsTable}` vs ON vs.id = es.venue_seat_id AND vs.deleted = 0
+         WHERE es.event_id = '{$escapedEventId}'
+           AND es.deleted = 0
+           AND vs.venue_id IS NOT NULL
+           AND vs.venue_id <> ''
+         LIMIT 1"
+    );
+    if ($seatVenueRes && ($svRow = $db->fetchByAssoc($seatVenueRes))) {
+        $venueId = (string) $svRow['venue_id'];
+    }
+}
+
+$eventRow['venue_id_c'] = $venueId;
+
+// Load Venue name and layout_json from ev_venues
+$venueName = '';
+$layout    = array('items' => array());
+
+if ($venueId !== '') {
+    $escapedVenueId = $db->quote($venueId);
+    $venueRes = $db->query(
+        "SELECT name, layout_json
+         FROM `{$venueTable}`
+         WHERE id = '{$escapedVenueId}'
+           AND deleted = 0
+         LIMIT 1"
+    );
+    if ($venueRes && ($venueRow = $db->fetchByAssoc($venueRes))) {
+        $venueName = (string) ($venueRow['name'] ?? '');
+        if (!empty($venueRow['layout_json'])) {
+            $rawLayout     = html_entity_decode((string) $venueRow['layout_json'], ENT_QUOTES, 'UTF-8');
+            $decodedLayout = json_decode($rawLayout, true);
+            if (is_array($decodedLayout)) {
+                $layout = $decodedLayout;
+            }
+        }
+    }
+}
 
 // 2. Fetch all EventSeats + VenueSeats coordinates in one JOIN
 $seatsSql = "
@@ -117,8 +190,8 @@ $seatsSql = "
         COALESCE(vs.pos_x, 0) AS pos_x,
         COALESCE(vs.pos_y, 0) AS pos_y,
         COALESCE(NULLIF(vs.seat_type, ''), 'Standard') AS seat_type
-    FROM {$esTable} es
-    LEFT JOIN {$vsTable} vs ON vs.id = es.venue_seat_id AND vs.deleted = 0
+    FROM `{$esTable}` es
+    LEFT JOIN `{$vsTable}` vs ON vs.id = es.venue_seat_id AND vs.deleted = 0
     WHERE es.event_id = '{$escapedEventId}'
       AND es.deleted = 0
 ";
@@ -146,7 +219,7 @@ $ttSql = "
         quantity_available,
         quantity_sold,
         description
-    FROM {$ttTable}
+    FROM `{$ttTable}`
     WHERE event_id = '{$escapedEventId}'
       AND status = 'Active'
       AND deleted = 0
