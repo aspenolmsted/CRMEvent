@@ -16,6 +16,8 @@ In the Venue Seating Map Designer, click a stage, table, or seating section to e
 
 Row sections and banquet tables support a configurable starting seat number and seat increment. The increment can be negative (for example, starting at 8 with an increment of -2 generates 8, 6, 4, 2).
 
+For larger venues, add an overview floorplan in **Area Maps**, draw polygons for the venue areas, and assign each seating section to its area. Select **Edit Area Seating Layout** to work on only that area's sections and optional detail image. The Joomla seat map presents the overview and lets attendees drill down into each configured area.
+
 After installing an update that adds pricing fields, run SuiteCRM **Quick Repair and Rebuild** so the `ev_ticket_types` and `ev_registrations` tables are updated.
 
 ---

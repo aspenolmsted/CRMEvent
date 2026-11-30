@@ -58,6 +58,11 @@ class ev_VenuesViewMapeditor extends SugarView
                 <button type="button" class="button" onclick="clearMap()" style="color: #a94442;">Clear Canvas</button>
             </div>
 
+            <div id="seatAreaContext" style="display: none; margin-bottom: 12px; padding: 8px 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px; justify-content: space-between; align-items: center; gap: 10px;">
+                <span id="seatAreaContextLabel"></span>
+                <button type="button" class="button" onclick="backToAreaOverview()">Back to Area Overview</button>
+            </div>
+
             <div id="itemEditBar" style="display: none; margin-bottom: 12px; padding: 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px;">
                 <strong id="itemEditTitle">Edit Selected Section</strong>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 8px;">
@@ -118,6 +123,7 @@ class ev_VenuesViewMapeditor extends SugarView
                         Upload Detail Image
                         <input type="file" accept="image/*" style="display: none;" onchange="uploadMapImage(this, 'area')" />
                     </label>
+                    <button type="button" class="button primary" onclick="editAreaSeatLayout()">Edit Area Seating Layout</button>
                     <button type="button" class="button" style="color: #a94442;" onclick="deleteSelectedArea()">Delete Area</button>
                     <div style="width: 100%; margin-top: 4px;">
                         <strong>Included Sections:</strong>
@@ -180,6 +186,7 @@ class ev_VenuesViewMapeditor extends SugarView
                 var itemCounter = state.items.length + 1;
 
                 var selectedAreaIdx = null;
+                var activeSeatAreaIdx = null;
                 var isDrawingPoly = false;
                 var draftPolyPts = [];
 
@@ -241,6 +248,23 @@ class ev_VenuesViewMapeditor extends SugarView
                     }
                     if (item.type === 'table') {
                         document.getElementById('editItemTableSeats').value = item.seats || 8;
+                    }
+                }
+
+                function itemBelongsToArea(item, area) {
+                    if (item.type === 'stage') return true;
+                    if (item.area_id && String(item.area_id) === String(area.id)) return true;
+                    return Array.isArray(area.sections) && area.sections.indexOf(item.label) !== -1;
+                }
+
+                function assignItemToActiveArea(item) {
+                    if (activeSeatAreaIdx === null || !state.areas[activeSeatAreaIdx]) return;
+
+                    var area = state.areas[activeSeatAreaIdx];
+                    item.area_id = area.id;
+                    if (!Array.isArray(area.sections)) area.sections = [];
+                    if (item.label && area.sections.indexOf(item.label) === -1) {
+                        area.sections.push(item.label);
                     }
                 }
 
@@ -430,9 +454,17 @@ class ev_VenuesViewMapeditor extends SugarView
                     }
 
                     // Standard Seat Grids & Stage Canvas
-                    bgImg.style.display = 'none';
+                    var seatArea = activeSeatAreaIdx !== null ? state.areas[activeSeatAreaIdx] : null;
+                    if (seatArea && seatArea.background_image) {
+                        bgImg.src = seatArea.background_image;
+                        bgImg.style.display = 'block';
+                    } else {
+                        bgImg.style.display = 'none';
+                    }
                     svg.style.cursor = 'grab';
                     state.items.forEach(function(item, idx) {
+                        if (seatArea && !itemBelongsToArea(item, seatArea)) return;
+
                         var g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
                         g.setAttribute('transform', 'translate(' + item.x + ',' + item.y + ')');
                         g.style.cursor = 'move';
@@ -589,9 +621,17 @@ class ev_VenuesViewMapeditor extends SugarView
                     document.getElementById('btnStartPoly').style.display = 'inline-block';
 
                     var isAreas = (mode === 'areas');
+                    var seatAreaContext = document.getElementById('seatAreaContext');
+                    var activeSeatArea = activeSeatAreaIdx !== null ? state.areas[activeSeatAreaIdx] : null;
                     document.getElementById('toolbarSeats').style.display = isAreas ? 'none' : 'flex';
                     document.getElementById('itemEditBar').style.display = isAreas || selectedItemIdx === null ? 'none' : 'block';
                     document.getElementById('toolbarAreas').style.display = isAreas ? 'block' : 'none';
+                    seatAreaContext.style.display = !isAreas && activeSeatArea ? 'flex' : 'none';
+                    if (activeSeatArea) {
+                        document.getElementById('seatAreaContextLabel').textContent =
+                            'Editing seating layout for "' + (activeSeatArea.label || activeSeatArea.id)
+                            + "'. Only this area's sections are shown; new sections are added to this area.";
+                    }
                     document.getElementById('btnModeSeats').className = isAreas ? 'button' : 'button primary';
                     document.getElementById('btnModeAreas').className = isAreas ? 'button primary' : 'button';
 
@@ -713,16 +753,17 @@ class ev_VenuesViewMapeditor extends SugarView
                             lbl.style.cursor = 'pointer';
                             var cb = document.createElement('input');
                             cb.type = 'checkbox';
-                            cb.checked = Array.isArray(area.sections) && area.sections.indexOf(sec.label) !== -1;
+                            cb.checked = (Array.isArray(area.sections) && area.sections.indexOf(sec.label) !== -1)
+                                || (sec.area_id && String(sec.area_id) === String(area.id));
                             cb.onchange = function() {
                                 if (!Array.isArray(area.sections)) area.sections = [];
                                 var pos = area.sections.indexOf(sec.label);
-                                if (cb.checked && pos === -1) {
-                                    area.sections.push(sec.label);
+                                if (cb.checked) {
+                                    if (pos === -1) area.sections.push(sec.label);
                                     sec.area_id = area.id;
-                                } else if (!cb.checked && pos !== -1) {
-                                    area.sections.splice(pos, 1);
-                                    if (sec.area_id === area.id) delete sec.area_id;
+                                } else {
+                                    if (pos !== -1) area.sections.splice(pos, 1);
+                                    if (sec.area_id && String(sec.area_id) === String(area.id)) delete sec.area_id;
                                 }
                             };
                             lbl.appendChild(cb);
@@ -737,6 +778,11 @@ class ev_VenuesViewMapeditor extends SugarView
                     if (selectedAreaIdx === null || !state.areas[selectedAreaIdx]) return;
                     state.areas[selectedAreaIdx].label = val;
                     refreshAreaDropdown();
+                    if (activeSeatAreaIdx === selectedAreaIdx) {
+                        document.getElementById('seatAreaContextLabel').textContent =
+                            'Editing seating layout for "' + (val || state.areas[selectedAreaIdx].id)
+                            + "'. Only this area's sections are shown; new sections are added to this area.";
+                    }
                     render();
                 };
 
@@ -747,10 +793,36 @@ class ev_VenuesViewMapeditor extends SugarView
 
                 window.deleteSelectedArea = function() {
                     if (selectedAreaIdx === null) return;
+                    if (activeSeatAreaIdx === selectedAreaIdx) {
+                        activeSeatAreaIdx = null;
+                    } else if (activeSeatAreaIdx !== null && activeSeatAreaIdx > selectedAreaIdx) {
+                        activeSeatAreaIdx--;
+                    }
                     state.areas.splice(selectedAreaIdx, 1);
                     selectedAreaIdx = null;
                     refreshAreaDropdown();
                     selectArea('');
+                };
+
+                window.editAreaSeatLayout = function() {
+                    if (selectedAreaIdx === null || !state.areas[selectedAreaIdx]) {
+                        alert('Select an area before editing its seating layout.');
+                        return;
+                    }
+                    activeSeatAreaIdx = selectedAreaIdx;
+                    selectedItemIdx = null;
+                    document.getElementById('itemEditBar').style.display = 'none';
+                    setDesignerMode('seats');
+                };
+
+                window.backToAreaOverview = function() {
+                    activeSeatAreaIdx = null;
+                    selectedItemIdx = null;
+                    document.getElementById('itemEditBar').style.display = 'none';
+                    setDesignerMode('areas');
+                    if (selectedAreaIdx !== null) {
+                        selectArea(String(selectedAreaIdx));
+                    }
                 };
 
                 window.saveSelectedItem = function() {
@@ -832,7 +904,7 @@ class ev_VenuesViewMapeditor extends SugarView
                         return;
                     }
                     var seatType = document.getElementById('itemSeatType').value;
-                    state.items.push({
+                    var item = {
                         type: 'table',
                         label: lbl,
                         seats: seats,
@@ -841,7 +913,9 @@ class ev_VenuesViewMapeditor extends SugarView
                         seat_type: seatType,
                         x: 160 + ((itemCounter * 45) % 520),
                         y: 220
-                    });
+                    };
+                    assignItemToActiveArea(item);
+                    state.items.push(item);
                     selectedItemIdx = null;
                     document.getElementById('itemEditBar').style.display = 'none';
                     itemCounter++;
@@ -864,7 +938,7 @@ class ev_VenuesViewMapeditor extends SugarView
                     var curve = parseFloat(document.getElementById('itemCurve').value) || 0;
                     var seatType = document.getElementById('itemSeatType').value;
 
-                    state.items.push({
+                    var item = {
                         type: 'grid',
                         label: lbl,
                         start_row: startRow,
@@ -877,7 +951,9 @@ class ev_VenuesViewMapeditor extends SugarView
                         seat_type: seatType,
                         x: 450,
                         y: 160
-                    });
+                    };
+                    assignItemToActiveArea(item);
+                    state.items.push(item);
                     selectedItemIdx = null;
                     document.getElementById('itemEditBar').style.display = 'none';
                     itemCounter++;
