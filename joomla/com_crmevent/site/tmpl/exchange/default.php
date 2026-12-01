@@ -6,6 +6,7 @@ use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Uri\Uri;
+use Joomla\CMS\Language\Text;
 
 $params = ComponentHelper::getParams('com_crmevent');
 $paymentGateway = strtolower(trim((string) $params->get('payment_gateway', 'none')));
@@ -21,16 +22,16 @@ $eventName = (string) ($event['name'] ?? '');
 $oldPrice = (float) ($source['price'] ?? 0);
 ?>
 <div class="com-crmevent-exchange container my-4">
-    <h1 class="h3 mb-4">Exchange Ticket</h1>
+    <h1 class="h3 mb-4"><?php echo Text::_('COM_CRMEVENT_EXCHANGE_TITLE'); ?></h1>
 
     <?php if (!$this->isLoggedIn) : ?>
-        <div class="alert alert-info">Log in to Joomla to exchange a ticket.</div>
+        <div class="alert alert-info"><?php echo Text::_('COM_CRMEVENT_LOGIN_EXCHANGE'); ?></div>
     <?php elseif (empty($source)) : ?>
-        <a class="btn btn-outline-secondary" href="<?php echo Route::_('index.php?option=com_crmevent&view=tickets'); ?>">Back to My Tickets</a>
+        <a class="btn btn-outline-secondary" href="<?php echo Route::_('index.php?option=com_crmevent&view=tickets'); ?>"><?php echo Text::_('COM_CRMEVENT_BACK_MY_TICKETS'); ?></a>
     <?php else : ?>
         <div class="card mb-4">
             <div class="card-body">
-                <h2 class="h5">Current ticket</h2>
+                <h2 class="h5"><?php echo Text::_('COM_CRMEVENT_CURRENT_TICKET'); ?></h2>
                 <div><?php echo htmlspecialchars((string) ($source['event_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></div>
                 <div class="text-muted">
                     <?php echo htmlspecialchars((string) ($source['seat_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
@@ -45,10 +46,10 @@ $oldPrice = (float) ($source['price'] ?? 0);
                 <input type="hidden" name="view" value="exchange">
                 <input type="hidden" name="registration_id" value="<?php echo htmlspecialchars((string) $source['registration_id'], ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="seat_id" value="<?php echo htmlspecialchars((string) $source['seat_id'], ENT_QUOTES, 'UTF-8'); ?>">
-                <label for="crmevent-target-event" class="form-label">Exchange to upcoming event</label>
+                <label for="crmevent-target-event" class="form-label"><?php echo Text::_('COM_CRMEVENT_UPCOMING_EVENT'); ?></label>
                 <div class="d-flex gap-2">
                     <select id="crmevent-target-event" name="target_event_id" class="form-select" required>
-                        <option value="">Select an event</option>
+                        <option value=""><?php echo Text::_('COM_CRMEVENT_SELECT_EVENT'); ?></option>
                         <?php foreach ($this->events as $targetEvent) : ?>
                             <option value="<?php echo htmlspecialchars((string) $targetEvent['id'], ENT_QUOTES, 'UTF-8'); ?>"
                                 <?php echo (string) $targetEvent['id'] === $this->targetEventId ? 'selected' : ''; ?>>
@@ -56,7 +57,7 @@ $oldPrice = (float) ($source['price'] ?? 0);
                             </option>
                         <?php endforeach; ?>
                     </select>
-                    <button class="btn btn-outline-primary" type="submit">Load seats</button>
+                    <button class="btn btn-outline-primary" type="submit"><?php echo Text::_('COM_CRMEVENT_LOAD_SEATS'); ?></button>
                 </div>
             </div>
         </form>
@@ -68,7 +69,7 @@ $oldPrice = (float) ($source['price'] ?? 0);
             }));
             ?>
             <?php if (empty($availableSeats) || empty($ticketTypes)) : ?>
-                <div class="alert alert-info">This event currently has no available seats or active ticket types.</div>
+                <div class="alert alert-info"><?php echo Text::_('COM_CRMEVENT_NO_AVAILABLE_SEATS'); ?></div>
             <?php else : ?>
                 <form id="crmevent-exchange-form" action="<?php echo Route::_('index.php?option=com_crmevent&task=ticket.exchange'); ?>" method="post" class="card">
                     <div class="card-body">
@@ -79,7 +80,7 @@ $oldPrice = (float) ($source['price'] ?? 0);
                         <input type="hidden" name="payment_method_token" id="crmevent-payment-token" value="">
 
                         <div class="mb-3">
-                            <label for="crmevent-target-seat" class="form-label">Available replacement seat</label>
+                            <label for="crmevent-target-seat" class="form-label"><?php echo Text::_('COM_CRMEVENT_REPLACEMENT_SEAT'); ?></label>
                             <select id="crmevent-target-seat" name="target_seat_id" class="form-select" required>
                                 <?php foreach ($availableSeats as $seat) : ?>
                                     <?php $seatType = trim((string) ($seat['seat_type'] ?? '')) ?: 'Standard'; ?>
@@ -92,7 +93,7 @@ $oldPrice = (float) ($source['price'] ?? 0);
                         </div>
 
                         <div class="mb-3">
-                            <label for="crmevent-target-ticket-type" class="form-label">Ticket type</label>
+                            <label for="crmevent-target-ticket-type" class="form-label"><?php echo Text::_('COM_CRMEVENT_TICKET_TYPE'); ?></label>
                             <select id="crmevent-target-ticket-type" name="target_ticket_type_id" class="form-select" required>
                                 <?php foreach ($ticketTypes as $ticketType) : ?>
                                     <?php $seatType = trim((string) ($ticketType['seat_type'] ?? '')) ?: 'Standard'; ?>
@@ -106,26 +107,26 @@ $oldPrice = (float) ($source['price'] ?? 0);
                         </div>
 
                         <div class="border-top pt-3 mb-3">
-                            <div><strong>Additional payment:</strong> <span id="crmevent-exchange-due"></span></div>
+                            <div><strong><?php echo Text::_('COM_CRMEVENT_ADDITIONAL_PAYMENT'); ?></strong> <span id="crmevent-exchange-due"></span></div>
                             <div id="crmevent-exchange-donation" class="text-muted small"></div>
-                            <div class="small text-muted">The original ticket value is applied. Any lower-priced difference is donated; no refunds are issued.</div>
+                            <div class="small text-muted"><?php echo Text::_('COM_CRMEVENT_ORIGINAL_VALUE_APPLIED'); ?></div>
                         </div>
 
                         <?php if ($paymentGateway === 'none') : ?>
-                            <div class="alert alert-warning">A payment gateway is not configured. Exchanges that require an additional payment cannot be completed.</div>
+                            <div class="alert alert-warning"><?php echo Text::_('COM_CRMEVENT_GATEWAY_NOT_CONFIGURED'); ?></div>
                         <?php elseif ($paymentGateway === 'stripe' && $stripePubKey === '') : ?>
-                            <div class="alert alert-warning">Stripe is selected, but its publishable key is not configured. Exchanges requiring payment cannot be completed.</div>
+                            <div class="alert alert-warning"><?php echo Text::_('COM_CRMEVENT_STRIPE_NOT_CONFIGURED'); ?></div>
                         <?php endif; ?>
 
                         <?php if ($paymentGateway === 'stripe' && $stripePubKey !== '') : ?>
                             <div id="crmevent-payment-section" class="mb-3" style="display:none;">
-                                <label for="crmevent-card-element" class="form-label">Credit card for price difference</label>
+                                <label for="crmevent-card-element" class="form-label"><?php echo Text::_('COM_CRMEVENT_CREDIT_CARD_DIFFERENCE'); ?></label>
                                 <div id="crmevent-card-element" class="form-control py-2"></div>
                                 <div id="crmevent-card-errors" class="text-danger small mt-1" role="alert"></div>
                             </div>
                         <?php endif; ?>
 
-                        <button type="submit" class="btn btn-primary" id="crmevent-exchange-submit">Confirm exchange</button>
+                        <button type="submit" class="btn btn-primary" id="crmevent-exchange-submit"><?php echo Text::_('COM_CRMEVENT_CONFIRM_EXCHANGE'); ?></button>
                         <?php echo HTMLHelper::_('form.token'); ?>
                     </div>
                 </form>

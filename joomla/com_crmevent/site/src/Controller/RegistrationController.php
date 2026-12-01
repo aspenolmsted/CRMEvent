@@ -10,6 +10,7 @@ use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Session\Session;
 use Joomla\CMS\Uri\Uri;
+use Joomla\CMS\Language\Text;
 
 class RegistrationController extends BaseController
 {
@@ -26,7 +27,7 @@ class RegistrationController extends BaseController
     public function register(): bool
     {
         if (!Session::checkToken()) {
-            $this->app->enqueueMessage('Invalid security token. Please try submitting your registration again.', 'error');
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_INVALID_SECURITY_REGISTRATION'), 'error');
             $this->setRedirect(Uri::base() . 'index.php?option=com_crmevent&view=events');
             return false;
         }
@@ -54,13 +55,13 @@ class RegistrationController extends BaseController
         $redirectUrl = $this->getSeatmapRedirectUrl($eventId);
 
         if ($eventId === '' || empty($seatIds)) {
-            $this->app->enqueueMessage('Please select at least one available seat before submitting.', 'warning');
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_SELECT_SEAT'), 'warning');
             $this->setRedirect($redirectUrl);
             return false;
         }
 
         if ($firstName === '' || $lastName === '' || $email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $this->app->enqueueMessage('Please enter a valid first name, last name, and email address.', 'warning');
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_VALID_PROFILE'), 'warning');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -116,7 +117,7 @@ class RegistrationController extends BaseController
                 }
 
                 if (!$payResult->isSuccessful) {
-                    throw new \RuntimeException($payResult->message ?: 'Payment was declined.');
+                    throw new \RuntimeException($payResult->message ?: Text::_('COM_CRMEVENT_PAYMENT_DECLINED'));
                 }
 
                 $txRef = (string) ($payResult->transactionReference ?? '');
@@ -138,7 +139,7 @@ class RegistrationController extends BaseController
                 }
             }
 
-            $this->app->enqueueMessage('Registration failed: ' . $e->getMessage(), 'error');
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_REGISTRATION_FAILED') . ' ' . $e->getMessage(), 'error');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -152,7 +153,7 @@ class RegistrationController extends BaseController
         $redirectUrl    = $this->getSeatmapRedirectUrl($eventId);
 
         if ($registrationId === '') {
-            $this->app->enqueueMessage('Missing registration reference from PayPal return.', 'error');
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_MISSING_PAYPAL_REFERENCE'), 'error');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -193,7 +194,7 @@ class RegistrationController extends BaseController
             } catch (\Throwable $ignore) {
             }
 
-            $this->app->enqueueMessage('PayPal checkout failed: ' . $e->getMessage(), 'error');
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_PAYPAL_FAILED') . ' ' . $e->getMessage(), 'error');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -212,7 +213,7 @@ class RegistrationController extends BaseController
             }
         }
 
-        $this->app->enqueueMessage('PayPal payment was cancelled and your selected seats have been released.', 'warning');
+        $this->app->enqueueMessage(Text::_('COM_CRMEVENT_PAYPAL_CANCELLED'), 'warning');
         $this->setRedirect($this->getSeatmapRedirectUrl($eventId));
         return false;
     }

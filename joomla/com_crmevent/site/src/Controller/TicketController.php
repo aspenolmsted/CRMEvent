@@ -10,6 +10,7 @@ use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Session\Session;
 use Joomla\CMS\Uri\Uri;
+use Joomla\CMS\Language\Text;
 
 class TicketController extends BaseController
 {
@@ -40,7 +41,7 @@ class TicketController extends BaseController
     {
         $redirectUrl = $this->getTicketsUrl();
         if (!Session::checkToken()) {
-            $this->app->enqueueMessage('Invalid security token. Please try again.', 'error');
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_INVALID_SECURITY'), 'error');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -52,9 +53,9 @@ class TicketController extends BaseController
                 $this->app->input->getString('seat_id', ''),
                 $this->getUserEmail()
             );
-            $this->app->enqueueMessage('The ticket was returned and its paid value was recorded as a donation. No refund was issued.', 'success');
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_TICKET_RETURNED'), 'success');
         } catch (\Throwable $e) {
-            $this->app->enqueueMessage('Unable to return this ticket: ' . $e->getMessage(), 'error');
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_TICKET_RETURN_FAILED') . ' ' . $e->getMessage(), 'error');
         }
 
         $this->setRedirect($redirectUrl);
@@ -66,7 +67,7 @@ class TicketController extends BaseController
         $email = '';
         $registrationId = '';
         if (!Session::checkToken()) {
-            $this->app->enqueueMessage('Invalid security token. Please try again.', 'error');
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_INVALID_SECURITY'), 'error');
             $this->setRedirect($this->getTicketsUrl());
             return false;
         }
@@ -93,7 +94,7 @@ class TicketController extends BaseController
             if ($chargeAmount <= 0) {
                 $finalizationStarted = true;
                 $client->finalizeTicketExchange($registrationId, $email);
-                $this->app->enqueueMessage('The ticket exchange is complete. Any lower-priced difference was donated; no refund was issued.', 'success');
+                $this->app->enqueueMessage(Text::_('COM_CRMEVENT_EXCHANGE_COMPLETE_DONATION'), 'success');
                 $this->setRedirect($this->getTicketsUrl());
                 return true;
             }
@@ -132,7 +133,7 @@ class TicketController extends BaseController
                 (string) ($payResult->transactionReference ?? ''),
                 true
             );
-            $this->app->enqueueMessage('The ticket exchange is complete.', 'success');
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_EXCHANGE_COMPLETE'), 'success');
             $this->setRedirect($this->getTicketsUrl());
             return true;
         } catch (\Throwable $e) {

@@ -5,29 +5,29 @@ defined('_JEXEC') or die;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Uri\Uri;
+use Joomla\CMS\Language\Text;
 
 $currency = (string) \Joomla\CMS\Component\ComponentHelper::getParams('com_crmevent')->get('currency', 'USD');
 ?>
 <div class="com-crmevent-tickets container my-4">
-    <h1 class="h3 mb-4">My Tickets</h1>
+    <h1 class="h3 mb-4"><?php echo Text::_('COM_CRMEVENT_MY_TICKETS'); ?></h1>
 
     <?php if (!$this->isLoggedIn) : ?>
         <div class="alert alert-info">
-            Log in to Joomla to view tickets associated with your account email.
+            <?php echo Text::_('COM_CRMEVENT_LOGIN_VIEW_TICKETS'); ?>
             <a href="<?php echo Route::_('index.php?option=com_users&view=login&return=' . base64_encode(Uri::getInstance()->toString())); ?>">
-                Log in
+                <?php echo Text::_('COM_CRMEVENT_LOGIN'); ?>
             </a>
         </div>
     <?php elseif (empty($this->registrations)) : ?>
         <div class="alert alert-info">
-            No SuiteCRM registrations were found for the Joomla account email
+            <?php echo Text::_('COM_CRMEVENT_NO_REGISTRATIONS'); ?>
             <strong><?php echo htmlspecialchars($this->accountEmail, ENT_QUOTES, 'UTF-8'); ?></strong>.
             <?php if ($this->matchingContactCount === 0) : ?>
-                SuiteCRM returned no Contacts linked to this email address.
+                <?php echo Text::_('COM_CRMEVENT_NO_CONTACTS'); ?>
             <?php else : ?>
-                SuiteCRM returned <?php echo (int) $this->matchingContactCount; ?> matching Contact(s), but no
-                registrations linked to those Contacts as attendee or purchaser. Check that the API user can read
-                Registrations and that their contact IDs match.
+                SuiteCRM returned <?php echo (int) $this->matchingContactCount; ?>
+                <?php echo Text::_('COM_CRMEVENT_MATCHING_CONTACTS'); ?>
             <?php endif; ?>
         </div>
     <?php else : ?>
@@ -49,7 +49,7 @@ $currency = (string) \Joomla\CMS\Component\ComponentHelper::getParams('com_crmev
                                 <?php if (!empty($event['date_start'])) : ?>
                                     <p class="text-muted mb-2"><?php echo htmlspecialchars((string) $event['date_start'], ENT_QUOTES, 'UTF-8'); ?></p>
                                 <?php endif; ?>
-                                <p class="mb-2"><strong>Status:</strong> <?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?></p>
+                                <p class="mb-2"><strong><?php echo Text::_('COM_CRMEVENT_STATUS'); ?></strong> <?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?></p>
                                 <ul class="mb-0">
                                     <?php foreach ($ticketList as $ticket) : ?>
                                         <li class="mb-2">
@@ -60,7 +60,7 @@ $currency = (string) \Joomla\CMS\Component\ComponentHelper::getParams('com_crmev
                                             <?php if (!empty($ticket['price_available'])) : ?>
                                                 <span class="text-muted">(<?php echo htmlspecialchars($currency . ' ' . number_format((float) $ticket['price'], 2), ENT_QUOTES, 'UTF-8'); ?>)</span>
                                             <?php else : ?>
-                                                <span class="text-muted">(per-seat purchase value unavailable)</span>
+                                                <span class="text-muted">(<?php echo Text::_('COM_CRMEVENT_PER_SEAT_UNAVAILABLE'); ?>)</span>
                                             <?php endif; ?>
 
                                             <?php if ($isFutureEvent && in_array($status, array('Confirmed', 'Paid'), true) && empty($registration['checked_in_at']) && !empty($ticket['price_available'])) : ?>
@@ -68,14 +68,14 @@ $currency = (string) \Joomla\CMS\Component\ComponentHelper::getParams('com_crmev
                                                     <form action="<?php echo Route::_('index.php?option=com_crmevent&task=ticket.returnTicket'); ?>" method="post">
                                                         <input type="hidden" name="registration_id" value="<?php echo htmlspecialchars((string) $registration['id'], ENT_QUOTES, 'UTF-8'); ?>">
                                                         <input type="hidden" name="seat_id" value="<?php echo htmlspecialchars((string) $ticket['seat_id'], ENT_QUOTES, 'UTF-8'); ?>">
-                                                        <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Return this ticket? Its paid value will be donated to the event and will not be refunded.');">
-                                                            Return as donation
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('<?php echo Text::_('COM_CRMEVENT_RETURN_CONFIRM'); ?>');">
+                                                            <?php echo Text::_('COM_CRMEVENT_RETURN_DONATION'); ?>
                                                         </button>
                                                         <?php echo HTMLHelper::_('form.token'); ?>
                                                     </form>
                                                     <a class="btn btn-sm btn-outline-primary"
                                                        href="<?php echo Route::_('index.php?option=com_crmevent&view=exchange&registration_id=' . urlencode((string) $registration['id']) . '&seat_id=' . urlencode((string) $ticket['seat_id'])); ?>">
-                                                        Exchange ticket
+                                                        <?php echo Text::_('COM_CRMEVENT_EXCHANGE_TICKET'); ?>
                                                     </a>
                                                 </div>
                                             <?php endif; ?>
@@ -84,7 +84,7 @@ $currency = (string) \Joomla\CMS\Component\ComponentHelper::getParams('com_crmev
                                 </ul>
                                 <?php if (empty($ticketList)) : ?>
                                     <p class="mb-0">
-                                        <strong>Tickets:</strong> <?php echo (int) ($registration['quantity'] ?? 0); ?>
+                                        <strong><?php echo Text::_('COM_CRMEVENT_TICKET_COUNT'); ?></strong> <?php echo (int) ($registration['quantity'] ?? 0); ?>
                                         <?php if (!empty($registration['assigned_seats_summary'])) : ?>
                                             — <?php echo htmlspecialchars((string) $registration['assigned_seats_summary'], ENT_QUOTES, 'UTF-8'); ?>
                                         <?php endif; ?>
@@ -97,8 +97,8 @@ $currency = (string) \Joomla\CMS\Component\ComponentHelper::getParams('com_crmev
                                     <div class="crmevent-ticket-qr"
                                          data-qr-value="<?php echo htmlspecialchars($ticketToken, ENT_QUOTES, 'UTF-8'); ?>"
                                          role="img"
-                                         aria-label="Check-in QR code"></div>
-                                    <div class="small text-muted mt-1">Check-in QR code</div>
+                                         aria-label="<?php echo Text::_('COM_CRMEVENT_QR_LABEL'); ?>"></div>
+                                         <div class="small text-muted mt-1"><?php echo Text::_('COM_CRMEVENT_QR_LABEL'); ?></div>
                                 </div>
                             <?php endif; ?>
                         </div>

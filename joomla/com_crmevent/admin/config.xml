@@ -9,88 +9,88 @@
         <folder>tmpl</folder>
       </files>
     </administration>
-    <fieldset name="suitecrm" label="SuiteCRM Connection Settings">
+    <fieldset name="suitecrm" label="COM_CRMEVENT_SUITECRM_SETTINGS">
         <field
             name="suitecrm_url"
             type="url"
-            label="SuiteCRM Base URL"
-            description="Base URL of your SuiteCRM instance (e.g., https://suitecrm.alliance.biz)."
+            label="COM_CRMEVENT_SUITECRM_URL"
+            description="COM_CRMEVENT_SUITECRM_URL_DESC"
             required="true"
         />
         <field
             name="suitecrm_user"
             type="text"
-            label="SuiteCRM API Username"
+            label="COM_CRMEVENT_SUITECRM_USER"
             required="true"
         />
         <field
             name="suitecrm_password"
             type="password"
-            label="SuiteCRM API Password"
+            label="COM_CRMEVENT_SUITECRM_PASSWORD"
             required="true"
         />
         <field
             name="default_registration_status"
             type="list"
-            label="Default Registration Status (Paid / Confirmed)"
+            label="COM_CRMEVENT_DEFAULT_STATUS"
             default="Confirmed"
         >
-            <option value="Confirmed">Confirmed</option>
-            <option value="Pending">Pending</option>
+            <option value="Confirmed">COM_CRMEVENT_STATUS_CONFIRMED</option>
+            <option value="Pending">COM_CRMEVENT_STATUS_PENDING</option>
         </field>
     </fieldset>
 
-    <fieldset name="ticket_donations" label="Ticket Donation Settings">
+    <fieldset name="ticket_donations" label="COM_CRMEVENT_TICKET_DONATION_SETTINGS">
         <field
             name="ticket_donation_mode"
             type="list"
-            label="Donation Recording"
-            description="Choose whether returned or lower-priced exchanged tickets are recorded only on the registration or also as CRMFund donations."
+            label="COM_CRMEVENT_DONATION_RECORDING"
+            description="COM_CRMEVENT_DONATION_RECORDING_DESC"
             default="registration_only"
         >
-            <option value="registration_only">Registration only (existing behavior)</option>
-            <option value="crmfund">Create CRMFund Donation records</option>
+            <option value="registration_only">COM_CRMEVENT_DONATION_REGISTRATION_ONLY</option>
+            <option value="crmfund">COM_CRMEVENT_DONATION_CRMFUND</option>
         </field>
         <field
             name="ticket_donation_fund_id"
             type="text"
-            label="CRMFund Fund ID"
-            description="SuiteCRM fr_Funds record ID that receives ticket-donation gifts."
+            label="COM_CRMEVENT_DONATION_FUND_ID"
+            description="COM_CRMEVENT_DONATION_FUND_ID_DESC"
             showon="ticket_donation_mode:crmfund"
         />
     </fieldset>
 
-    <fieldset name="payments" label="Payment Gateway Settings">
+    <fieldset name="payments" label="COM_CRMEVENT_PAYMENTS_SETTINGS">
         <field
             name="payment_gateway"
             type="list"
-            label="Payment Processor"
+            label="COM_CRMEVENT_PAYMENT_PROCESSOR"
             default="none"
         >
-            <option value="none">None (Free / Offline Reservation Only)</option>
-            <option value="stripe">Stripe (PaymentIntents)</option>
-            <option value="paypal_express">PayPal Express Checkout</option>
+            <option value="none">COM_CRMEVENT_PAYMENT_NONE</option>
+            <option value="stripe">COM_CRMEVENT_PAYMENT_STRIPE</option>
+            <option value="paypal_express">COM_CRMEVENT_PAYMENT_PAYPAL</option>
         </field>
         <field
             name="gateway_test_mode"
             type="radio"
-            label="Sandbox / Test Mode"
+            label="COM_CRMEVENT_TEST_MODE"
             default="1"
             class="btn-group btn-group-yesno"
         >
-            <option value="1">Yes (Test)</option>
-            <option value="0">No (Live)</option>
+            <option value="1">COM_CRMEVENT_YES_TEST</option>
+            <option value="0">COM_CRMEVENT_NO_LIVE</option>
         </field>
         <field
             name="currency"
             type="text"
-            label="Currency Code"
+            label="COM_CRMEVENT_CURRENCY"
             default="USD"
         />
         <field
             name="stripe_publishable_key"
             type="text"
-            label="Stripe Publishable Key (pk_...)"
+            label="COM_CRMEVENT_STRIPE_PUBLIC"
             showon="payment_gateway:stripe"
         />
         <field
@@ -98,25 +98,25 @@
             type="text"
             maxlength="255"
             class="input-xxlarge"
-            label="Stripe Secret Key (sk_...)"
+            label="COM_CRMEVENT_STRIPE_SECRET"
             showon="payment_gateway:stripe"
         />
         <field
             name="paypal_username"
             type="text"
-            label="PayPal API Username"
+            label="COM_CRMEVENT_PAYPAL_USERNAME"
             showon="payment_gateway:paypal_express"
         />
         <field
             name="paypal_password"
             type="password"
-            label="PayPal API Password"
+            label="COM_CRMEVENT_PAYPAL_PASSWORD"
             showon="payment_gateway:paypal_express"
         />
         <field
             name="paypal_signature"
             type="password"
-            label="PayPal API Signature"
+            label="COM_CRMEVENT_PAYPAL_SIGNATURE"
             showon="payment_gateway:paypal_express"
         />
     </fieldset>
