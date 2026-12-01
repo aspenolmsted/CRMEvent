@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<updates>
+    <update>
+        <name>CRMEvent</name>
+        <description>Event listings, ticket checkout, seat maps, and authenticated ticket management integrated with SuiteCRM and Omnipay.</description>
+        <element>com_crmevent</element>
+        <type>component</type>
+        <version>2.2.10</version>
+        <client>0</client>
+        <infourl title="CRMEvent">https://alliance.biz/joomla/extensions/crmevent</infourl>
+        <downloads>
+            <downloadurl type="full" format="zip">https://alliance.biz/joomla/packages/com_crmevent.zip</downloadurl>
+        </downloads>
+        <tags>
+            <tag>stable</tag>
+        </tags>
+        <maintainer>Aspen Olmsted</maintainer>
+        <maintainerurl>https://alliance.biz</maintainerurl>
+        <targetplatform name="joomla" version="(4|5)\.[0-9]+"/>
+    </update>
+</updates>

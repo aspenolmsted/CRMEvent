@@ -1,4 +1,8 @@
 <?php
+/**
+ * Copyright (C) 2026 Alliance.biz.
+ * Licensed under the GNU General Public License version 2 or later.
+ */
 
 namespace Alliance\Component\Crmevent\Site\Helper;
 
@@ -543,17 +547,17 @@ class SuiteCrmClient
         $usedTicketTypeIds = array();
         $totalAmount = 0.0;
         foreach ($seatIds as $rawSeatId) {
-            $sid = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) $rawSeatId);
-            if (in_array($sid, $cleanSeatIds, true)) {
+            $seatId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) $rawSeatId);
+            if (in_array($seatId, $cleanSeatIds, true)) {
                 throw new \RuntimeException('A seat was selected more than once.');
             }
-            if (!isset($seatsById[$sid])) {
+            if (!isset($seatsById[$seatId])) {
                 throw new \RuntimeException('One or more selected seats do not exist for this event.');
             }
-            if (($seatsById[$sid]['seat_status'] ?? '') !== 'Available') {
-                throw new \RuntimeException('Seat ' . $seatsById[$sid]['name'] . ' is no longer available.');
+            if (($seatsById[$seatId]['seat_status'] ?? '') !== 'Available') {
+                throw new \RuntimeException('Seat ' . $seatsById[$seatId]['name'] . ' is no longer available.');
             }
-            $seatType = trim((string) ($seatsById[$sid]['seat_type'] ?? '')) ?: 'Standard';
+            $seatType = trim((string) ($seatsById[$seatId]['seat_type'] ?? '')) ?: 'Standard';
             $ticketTypeId = preg_replace(
                 '/[^a-zA-Z0-9\-]/',
                 '',
@@ -566,15 +570,15 @@ class SuiteCrmClient
             $ticketType = $ticketTypesById[$ticketTypeId];
             $ticketSeatType = trim((string) ($ticketType['seat_type'] ?? '')) ?: 'Standard';
             if ($seatType !== $ticketSeatType) {
-                throw new \RuntimeException('The selected ticket type does not match the seat type for seat ' . $sid . '.');
+                throw new \RuntimeException('The selected ticket type does not match the seat type for seat ' . $seatId . '.');
             }
 
-            $cleanSeatIds[] = $sid;
-            $selectedLabels[] = $seatsById[$sid]['name'];
-            $selectedTicketTypeMap[$sid] = $ticketTypeId;
-            $selectedTicketPriceMap[$sid] = round((float) ($ticketType['price'] ?? 0), 2);
+            $cleanSeatIds[] = $seatId;
+            $selectedLabels[] = $seatsById[$seatId]['name'];
+            $selectedTicketTypeMap[$seatId] = $ticketTypeId;
+            $selectedTicketPriceMap[$seatId] = round((float) ($ticketType['price'] ?? 0), 2);
             $usedTicketTypeIds[$ticketTypeId] = true;
-            $totalAmount += $selectedTicketPriceMap[$sid];
+            $totalAmount += $selectedTicketPriceMap[$seatId];
         }
 
         $quantity = count($cleanSeatIds);
@@ -653,7 +657,7 @@ class SuiteCrmClient
         return $rows[0];
     }
 
-    private function assertFutureEvent(array $event): void
+    private function ensureFutureEventIsUpcoming(array $event): void
     {
         $start = trim((string) ($event['date_start'] ?? ''));
         $startTime = $start === '' ? false : strtotime($start);
@@ -700,7 +704,7 @@ class SuiteCrmClient
         $registration = $this->getOwnedRegistration($registrationId, $email);
         $ticket = $this->validateActionableTicket($registration, $seatId);
         $event = $this->getEvent((string) ($registration['event_id'] ?? ''));
-        $this->assertFutureEvent($event);
+        $this->ensureFutureEventIsUpcoming($event);
 
         $seatRows = $this->getEntryList(
             'ev_EventSeats',
@@ -723,7 +727,7 @@ class SuiteCrmClient
         $registration = $this->getOwnedRegistration($registrationId, $email);
         $ticket = $this->validateActionableTicket($registration, $seatId);
         $event = $this->getEvent((string) ($registration['event_id'] ?? ''));
-        $this->assertFutureEvent($event);
+        $this->ensureFutureEventIsUpcoming($event);
 
         $this->removeTicketFromRegistration(
             $registration,
@@ -891,7 +895,7 @@ class SuiteCrmClient
         $source = $this->getOwnedRegistration($registrationId, $email);
         $sourceTicket = $this->validateActionableTicket($source, $seatId);
         $sourceEvent = $this->getEvent((string) ($source['event_id'] ?? ''));
-        $this->assertFutureEvent($sourceEvent);
+        $this->ensureFutureEventIsUpcoming($sourceEvent);
 
         $targetEventId = preg_replace('/[^a-zA-Z0-9\-]/', '', $targetEventId);
         $targetSeatId = preg_replace('/[^a-zA-Z0-9\-]/', '', $targetSeatId);
@@ -904,7 +908,7 @@ class SuiteCrmClient
         }
 
         $mapData = $this->getEventSeatMap($targetEventId);
-        $this->assertFutureEvent($mapData['event'] ?? array());
+        $this->ensureFutureEventIsUpcoming($mapData['event'] ?? array());
         $targetSeats = array();
         foreach (($mapData['seats'] ?? array()) as $targetSeat) {
             $targetSeats[(string) ($targetSeat['id'] ?? '')] = $targetSeat;
@@ -1027,12 +1031,12 @@ class SuiteCrmClient
             $ticket = null;
             if (!$sourceTicketAlreadyMoved) {
                 $ticket = $this->validateActionableTicket($source, $sourceSeatId);
-                $this->assertFutureEvent($this->getEvent((string) ($source['event_id'] ?? '')));
+                $this->ensureFutureEventIsUpcoming($this->getEvent((string) ($source['event_id'] ?? '')));
                 if (round((float) $ticket['price'], 2) !== round((float) ($actionData['source_price'] ?? -1), 2)) {
                     throw new \RuntimeException('The source ticket price changed during checkout. Please contact the event organizer.');
                 }
             }
-            $this->assertFutureEvent($this->getEvent((string) ($replacement['event_id'] ?? '')));
+            $this->ensureFutureEventIsUpcoming($this->getEvent((string) ($replacement['event_id'] ?? '')));
 
             if ($replacementStatus === 'Pending') {
                 $this->finalizeRegistrationPayment(

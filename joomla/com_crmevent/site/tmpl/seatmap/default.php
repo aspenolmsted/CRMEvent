@@ -1,5 +1,9 @@
 <?php
 /**
+ * Copyright (C) 2026 Alliance.biz.
+ * Licensed under the GNU General Public License version 2 or later.
+ */
+/**
  * @package     Joomla.Site
  * @subpackage  com_crmevent
  */

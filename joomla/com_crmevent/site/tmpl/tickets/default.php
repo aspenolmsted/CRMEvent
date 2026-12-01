@@ -1,4 +1,8 @@
 <?php
+/**
+ * Copyright (C) 2026 Alliance.biz.
+ * Licensed under the GNU General Public License version 2 or later.
+ */
 
 defined('_JEXEC') or die;
 
@@ -15,6 +19,7 @@ $currency = (string) \Joomla\CMS\Component\ComponentHelper::getParams('com_crmev
     <?php if (!$this->isLoggedIn) : ?>
         <div class="alert alert-info">
             <?php echo Text::_('COM_CRMEVENT_LOGIN_VIEW_TICKETS'); ?>
+            <?php // Joomla's com_users login controller requires the return URL to be base64-encoded. ?>
             <a href="<?php echo Route::_('index.php?option=com_users&view=login&return=' . base64_encode(Uri::getInstance()->toString())); ?>">
                 <?php echo Text::_('COM_CRMEVENT_LOGIN'); ?>
             </a>

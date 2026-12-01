@@ -29,4 +29,8 @@
             <folder>language</folder>
         </files>
     </administration>
+
+    <updateservers>
+        <server type="extension" priority="1" name="CRMEvent Updates">https://alliance.biz/joomla/updates/crmevent.xml</server>
+    </updateservers>
 </extension>
