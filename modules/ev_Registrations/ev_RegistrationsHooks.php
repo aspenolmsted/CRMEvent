@@ -23,8 +23,8 @@ class ev_RegistrationsHooks
     {
         $db = DBManagerFactory::getInstance();
         $status = (string) ($bean->registration_status ?? 'Confirmed');
-        $isCancelled = in_array($status, array('Cancelled', 'Failed'), true);
-        $isConfirmed = in_array($status, array('Confirmed', 'Paid', 'Checked In'), true);
+        $isCancelled = in_array($status, array('Cancelled', 'Failed', 'Returned', 'Exchanged'), true);
+        $isConfirmed = in_array($status, array('Confirmed', 'Paid', 'Checked In', 'Checked_In'), true);
 
         // 1. Update EventSeat statuses based on registration_status
         $rawSeatIds = html_entity_decode((string) ($bean->selected_seat_ids ?? '[]'), ENT_QUOTES, 'UTF-8');
@@ -123,7 +123,7 @@ class ev_RegistrationsHooks
                     CASE
                         WHEN es.registration_id <> ''
                          AND r.id IS NOT NULL
-                         AND r.registration_status NOT IN ('Cancelled', 'Failed')
+                         AND r.registration_status NOT IN ('Cancelled', 'Failed', 'Returned', 'Exchanged')
                          AND COALESCE(NULLIF(es.ticket_type_id, ''), r.ticket_type_id) = tt.id
                         THEN es.id
                     END
@@ -133,7 +133,7 @@ class ev_RegistrationsHooks
                     FROM ev_registrations r2
                     WHERE r2.event_id = tt.event_id
                       AND r2.ticket_type_id = tt.id
-                      AND r2.registration_status NOT IN ('Cancelled', 'Failed')
+                      AND r2.registration_status NOT IN ('Cancelled', 'Failed', 'Returned', 'Exchanged')
                       AND r2.deleted = 0
                       AND (
                           r2.selected_seat_ids IS NULL
@@ -188,7 +188,7 @@ class ev_RegistrationsHooks
             SELECT COALESCE(SUM(quantity), 0) AS booked
             FROM ev_registrations
             WHERE event_id = '{$eventId}'
-              AND registration_status NOT IN ('Cancelled', 'Failed')
+              AND registration_status NOT IN ('Cancelled', 'Failed', 'Returned', 'Exchanged')
               AND deleted = 0
         ");
         $bookedRow = $bookedRes ? $db->fetchByAssoc($bookedRes) : array('booked' => 0);

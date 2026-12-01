@@ -15,13 +15,13 @@ $manifest = array(
     'readme' => 'README.md',
     'key' => 'ev_events',
     'author' => 'Aspen Olmsted',
-    'description' => 'Event ticketing, registration, interactive SVG venue seat maps, public JSON endpoint, and payment gateway tracking for SuiteCRM.',
+    'description' => 'Event ticketing, registration, seat maps, ticket returns and exchanges, donation tracking, and Joomla integration for SuiteCRM.',
     'icon' => '',
     'is_uninstallable' => true,
     'name' => 'CRMEvent',
     'published_date' => '2026-11-29 18:58:00',
     'type' => 'module',
-    'version' => '1.0.11',
+    'version' => '1.0.12',
     'remove_tables' => 'prompt',
 );
 

@@ -15,7 +15,11 @@ $mod_strings = [
     'LBL_LIST_NAME' => 'Confirmation #',
     'LBL_SELECTED_SEAT_IDS' => 'Selected Seat IDs',
     'LBL_SELECTED_TICKET_TYPE_MAP' => 'Ticket Tiers by Seat',
+    'LBL_SELECTED_TICKET_PRICE_MAP' => 'Ticket Prices by Seat',
     'LBL_ASSIGNED_SEATS_SUMMARY' => 'Assigned Seats',
+    'LBL_DONATION_AMOUNT' => 'Donations Retained',
+    'LBL_TICKET_ACTION_DATA' => 'Pending Ticket Action Data',
+    'LBL_TICKET_ACTION_HISTORY' => 'Ticket Return / Exchange History',
 
     'LBL_ID' => 'ID',
     'LBL_NAME' => 'Confirmation Code',

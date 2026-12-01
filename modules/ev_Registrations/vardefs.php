@@ -217,6 +217,32 @@ $dictionary['ev_Registrations'] = [
             'type' => 'text',
             'reportable' => false,
         ],
+        'selected_ticket_price_map' => [
+            'name' => 'selected_ticket_price_map',
+            'vname' => 'LBL_SELECTED_TICKET_PRICE_MAP',
+            'type' => 'text',
+            'reportable' => false,
+        ],
+        'donation_amount' => [
+            'name' => 'donation_amount',
+            'vname' => 'LBL_DONATION_AMOUNT',
+            'type' => 'currency',
+            'dbType' => 'decimal',
+            'len' => '26,6',
+            'default' => '0.000000',
+        ],
+        'ticket_action_data' => [
+            'name' => 'ticket_action_data',
+            'vname' => 'LBL_TICKET_ACTION_DATA',
+            'type' => 'text',
+            'reportable' => false,
+        ],
+        'ticket_action_history' => [
+            'name' => 'ticket_action_history',
+            'vname' => 'LBL_TICKET_ACTION_HISTORY',
+            'type' => 'text',
+            'reportable' => false,
+        ],
         'assigned_seats_summary' => [
             'name' => 'assigned_seats_summary',
             'vname' => 'LBL_ASSIGNED_SEATS_SUMMARY',

@@ -1,6 +1,6 @@
 # CRMEvent — Event Ticketing, Registration & Interactive Venue Seating for SuiteCRM & Joomla
 
-**Version:** 2.0.18  
+**Version:** 2.2.9
 **Author:** Aspen Olmsted ([alliance.biz](https://alliance.biz))  
 **Compatibility:** SuiteCRM 7.x / 8.x (SugarCRM 6.5 – 8.x CE) & Joomla 4.x / 5.x  
 
@@ -19,6 +19,22 @@ Row sections and banquet tables support a configurable starting seat number and 
 For larger venues, add an overview floorplan in **Area Maps**, draw polygons for the venue areas, and assign each seating section to its area. Select **Edit Area Seating Layout** to work on only that area's sections and optional detail image. The Joomla seat map presents the overview and lets attendees drill down into each configured area.
 
 After installing an update that adds pricing fields, run SuiteCRM **Quick Repair and Rebuild** so the `ev_ticket_types` and `ev_registrations` tables are updated.
+
+### My Tickets: Returns and Exchanges
+
+The Joomla `com_crmevent` component provides a **My Tickets** page for logged-in users. It finds SuiteCRM registrations by the authenticated Joomla account email and displays each registration's check-in QR code and active seats. A user can return or exchange an individual seat while the event has not started and the registration has not been checked in.
+
+Returned tickets release their seats and the ticket's purchase-time value is recorded as a donation; no refund is made. Exchanges apply the original ticket value toward one available seat at another upcoming public event. A higher-priced replacement is charged only for the difference through the configured payment gateway. A lower-priced replacement records the difference as a donation, with no refund or credit.
+
+Create a Joomla menu item for **My Tickets** (`com_crmevent`, view `tickets`) if you want a direct account-menu link; the public events view also links to it. Configure Stripe or PayPal in the component options to collect positive exchange differences. The component uses the logged-in Joomla email server-side and does not accept a client-supplied email for account access.
+
+Under **CRMEvent → Options → Ticket Donation Settings**, choose **Registration only** to retain the existing behavior or **Create CRMFund Donation records** to additionally write a `fr_Donations` record for each returned ticket or lower-priced exchange difference. When CRMFund recording is enabled, enter the SuiteCRM `fr_Funds` record ID in **CRMFund Fund ID**. The API user must have Create/Edit access to `fr_Donations` and `fr_Funds`, in addition to the read permissions listed below.
+
+The SuiteCRM API user configured in Joomla's CRMEvent component options must have **List** and **View** access to Contacts, Registrations (`ev_Registrations`), Events (`FP_events`), Event Seats (`ev_EventSeats`), and Ticket Types (`ev_TicketTypes`). These read permissions are required to find and display tickets; the public seat-map endpoint does not replace them.
+
+CRMEvent uses filtered queries through SuiteCRM's v4.1 API. In SuiteCRM's effective configuration, `disable_v4_api_query_where` must be set to `false` (for example, in `config_override.php`) or those lookups can return no records. Contact email matching uses SuiteCRM's `email_addr_bean_rel` and `email_addresses` tables because `email1` is not a physical Contacts table column.
+
+The registration schema now stores ticket prices by seat and ticket-action history. After installing SuiteCRM package v1.0.12, run **Quick Repair and Rebuild**. New registrations get purchase-time price snapshots. Older mixed-tier registrations without snapshots cannot safely calculate a per-seat value, so their return/exchange actions will ask the customer to contact the event organizer.
 
 ---
 

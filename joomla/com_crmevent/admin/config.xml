@@ -40,6 +40,26 @@
         </field>
     </fieldset>
 
+    <fieldset name="ticket_donations" label="Ticket Donation Settings">
+        <field
+            name="ticket_donation_mode"
+            type="list"
+            label="Donation Recording"
+            description="Choose whether returned or lower-priced exchanged tickets are recorded only on the registration or also as CRMFund donations."
+            default="registration_only"
+        >
+            <option value="registration_only">Registration only (existing behavior)</option>
+            <option value="crmfund">Create CRMFund Donation records</option>
+        </field>
+        <field
+            name="ticket_donation_fund_id"
+            type="text"
+            label="CRMFund Fund ID"
+            description="SuiteCRM fr_Funds record ID that receives ticket-donation gifts."
+            showon="ticket_donation_mode:crmfund"
+        />
+    </fieldset>
+
     <fieldset name="payments" label="Payment Gateway Settings">
         <field
             name="payment_gateway"

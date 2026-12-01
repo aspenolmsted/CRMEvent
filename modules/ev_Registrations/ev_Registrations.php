@@ -46,6 +46,10 @@ class ev_Registrations extends Basic
     public $dietary_restrictions;
     public $selected_seat_ids;
     public $selected_ticket_type_map;
+    public $selected_ticket_price_map;
+    public $donation_amount;
+    public $ticket_action_data;
+    public $ticket_action_history;
     public $assigned_seats_summary;
 
     public function bean_implements($interface)

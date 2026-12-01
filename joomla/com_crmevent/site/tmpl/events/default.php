@@ -6,6 +6,11 @@ use Joomla\CMS\Router\Route;
 ?>
 <div class="com-crmevent-events">
     <h2>Upcoming Events</h2>
+    <p>
+        <a class="btn btn-outline-primary" href="<?php echo Route::_('index.php?option=com_crmevent&view=tickets'); ?>">
+            My Tickets
+        </a>
+    </p>
 
     <?php if (empty($this->events)) : ?>
         <div class="alert alert-info">No public events are currently open for registration.</div>

@@ -5,14 +5,18 @@
     <creationDate>2026-11-28</creationDate>
     <copyright>Copyright (C) 2026 Alliance.biz. All rights reserved.</copyright>
     <license>GNU General Public License version 2 or later</license>
-    <version>2.1.0</version>
-    <description>Interactive venue seat map, event listing, and multi-seat ticket checkout integrated with SuiteCRM CRMEvent and Omnipay.</description>
+    <version>2.2.9</version>
+    <description>Event listings, ticket checkout, seat maps, and authenticated ticket management integrated with SuiteCRM and Omnipay.</description>
     <namespace path="src">Alliance\Component\Crmevent</namespace>
 
     <files folder="site">
         <folder>src</folder>
         <folder>tmpl</folder>
     </files>
+    <media destination="com_crmevent" folder="media">
+        <folder>js</folder>
+        <filename>LICENSE.qrcode-generator.txt</filename>
+    </media>
 
     <administration>
         <menu>COM_CRMEVENT</menu>

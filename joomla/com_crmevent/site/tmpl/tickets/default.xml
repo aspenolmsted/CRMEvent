@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<metadata>
+    <layout title="My Tickets">
+        <message>Displays tickets and ticket actions for the logged-in Joomla user's email address.</message>
+    </layout>
+</metadata>
