@@ -1,4 +1,4 @@
-# CRMEvent — Event Ticketing, Registration & Interactive Venue Seating for SuiteCRM & Joomla
+# CRMEvent — Event Ticketing, Registration & Interactive Venue Seating for SuiteCRM & Joomla / WordPress
 
 **Version:** 2.2.12 (Joomla component) / 1.0.14 (SuiteCRM package)
 **Author:** Aspen Olmsted ([alliance.biz](https://alliance.biz))  
@@ -93,7 +93,7 @@ CRMEvent/
 │                   ├── Language/en_us.ev_events.php
 │                   ├── Layoutdefs/ev_event_subpanels.php
 │                   └── Vardefs/ev_event_registration_fields.php
-└── joomla/com_crmevent/                        # Joomla 4/5 Site & Admin Component
+├── joomla/com_crmevent/                        # Joomla 4/5 Site & Admin Component
     ├── com_crmevent.xml
     ├── services/
     │   └── provider.php
@@ -105,6 +105,23 @@ CRMEvent/
         │   ├── Model/
         │   └── View/
         └── tmpl/                               # Event list, SVG seat map & confirmation views
+└── wordpress/crmevent/                         # WordPress plugin (same flows via thin Compat shims)
+    ├── crmevent.php
+    ├── includes/                               # Plugin, Admin/Settings, Compat/, Site/ (ported controllers, views, SuiteCrmClient)
+    ├── tmpl/                                   # Ported templates
+    └── assets/
+```
+
+## WordPress Plugin
+
+The `wordpress/crmevent` plugin provides the same event list, seat map, package and My Tickets flows as the Joomla component. It reuses the Joomla PHP and templates through small shim classes in `includes/Compat`. Online payments require the **CRM Payments** WordPress plugin (see the CRMPayments repository).
+
+1. Install and activate CRM Payments, then zip and upload `wordpress/crmevent` (`tar -a -c -f crmevent.zip crmevent` from the `wordpress` folder) via Plugins → Add New → Upload Plugin.
+2. Configure the **CRMEvent** admin menu (SuiteCRM URL/API user, gateway, optional CRMFund donation).
+3. Add `[crmevent]` to a page (one is created on activation). `[crmevent view="tickets"]` and `[crmevent view="packages"]` work for dedicated pages.
+
+See [wordpress/README.md](wordpress/README.md) for the required SuiteCRM API permissions.
+
 ## Ticket type channels and staff enrollment
 
 - Ticket types have **Include in Single Tickets** and **Include in Packages** checkboxes that filter the Joomla single-ticket and package screens and the staff registration form. Exchanges use the channels of the ticket's original type. Run Quick Repair and Rebuild after installing.

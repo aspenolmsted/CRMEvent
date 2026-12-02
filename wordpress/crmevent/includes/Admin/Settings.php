@@ -1,0 +1,166 @@
+<?php
+/**
+ * Copyright (C) 2026 Alliance.biz.
+ * Licensed under the GNU General Public License version 2 or later.
+ */
+
+namespace Alliance\CrmEvent\Admin;
+
+defined('ABSPATH') || exit;
+
+use Alliance\CrmEvent\Compat\ComponentHelper;
+
+class Settings
+{
+    private const GROUP = 'crmevent';
+    private const SECRETS = array('suitecrm_password', 'stripe_secret_key', 'paypal_password', 'paypal_signature');
+
+    public static function init(): void
+    {
+        add_action('admin_menu', array(__CLASS__, 'addMenu'));
+        add_action('admin_init', array(__CLASS__, 'register'));
+        add_filter('plugin_action_links_' . plugin_basename(CRMEVENT_PATH . 'crmevent.php'), array(__CLASS__, 'actionLinks'));
+    }
+
+    public static function addMenu(): void
+    {
+        add_menu_page('CRMEvent', 'CRMEvent', 'manage_options', 'crmevent', array(__CLASS__, 'render'), 'dashicons-tickets-alt', 58);
+    }
+
+    public static function actionLinks(array $links): array
+    {
+        array_unshift($links, '<a href="' . esc_url(admin_url('admin.php?page=crmevent')) . '">Settings</a>');
+
+        return $links;
+    }
+
+    public static function register(): void
+    {
+        register_setting(self::GROUP, ComponentHelper::OPTION, array(
+            'type'              => 'array',
+            'sanitize_callback' => array(__CLASS__, 'sanitize'),
+            'default'           => array(),
+        ));
+    }
+
+    public static function sanitize($input): array
+    {
+        $input = is_array($input) ? wp_unslash($input) : array();
+        $existing = get_option(ComponentHelper::OPTION, array());
+        $existing = is_array($existing) ? $existing : array();
+
+        $out = array(
+            'suitecrm_url'               => esc_url_raw(trim((string) ($input['suitecrm_url'] ?? ''))),
+            'suitecrm_user'              => sanitize_text_field($input['suitecrm_user'] ?? ''),
+            'default_registration_status' => in_array($input['default_registration_status'] ?? '', array('Confirmed', 'Pending'), true)
+                ? $input['default_registration_status'] : 'Confirmed',
+            'ticket_donation_mode'       => ($input['ticket_donation_mode'] ?? '') === 'crmfund' ? 'crmfund' : 'registration_only',
+            'ticket_donation_fund_id'    => preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($input['ticket_donation_fund_id'] ?? '')),
+            'payment_gateway'            => in_array($input['payment_gateway'] ?? '', array('none', 'stripe', 'paypal_express'), true)
+                ? $input['payment_gateway'] : 'none',
+            'gateway_test_mode'          => ($input['gateway_test_mode'] ?? '1') === '0' ? '0' : '1',
+            'currency'                   => strtoupper(preg_replace('/[^A-Za-z]/', '', (string) ($input['currency'] ?? 'USD'))) ?: 'USD',
+            'stripe_publishable_key'     => sanitize_text_field($input['stripe_publishable_key'] ?? ''),
+            'paypal_username'            => sanitize_text_field($input['paypal_username'] ?? ''),
+            'page_id'                    => absint($input['page_id'] ?? 0),
+        );
+
+        // Secrets are never echoed back into the form, so a blank value keeps the stored one.
+        foreach (self::SECRETS as $key) {
+            $value = trim((string) ($input[$key] ?? ''));
+            $out[$key] = $value !== '' ? $value : (string) ($existing[$key] ?? '');
+        }
+
+        return $out;
+    }
+
+    private static function field(string $key, string $label, string $type = 'text', string $help = ''): void
+    {
+        $options = ComponentHelper::getParams();
+        $name = ComponentHelper::OPTION . '[' . $key . ']';
+        $isSecret = in_array($key, self::SECRETS, true);
+        $value = $isSecret ? '' : (string) $options->get($key, '');
+
+        echo '<tr><th scope="row"><label for="' . esc_attr($key) . '">' . esc_html($label) . '</label></th><td>';
+        printf(
+            '<input type="%s" id="%s" name="%s" value="%s" class="regular-text" autocomplete="off" %s />',
+            esc_attr($type),
+            esc_attr($key),
+            esc_attr($name),
+            esc_attr($value),
+            $isSecret && (string) $options->get($key, '') !== '' ? 'placeholder="' . esc_attr__('(saved — leave blank to keep)', 'crmevent') . '"' : ''
+        );
+        if ($help !== '') {
+            echo '<p class="description">' . esc_html($help) . '</p>';
+        }
+        echo '</td></tr>';
+    }
+
+    private static function select(string $key, string $label, array $choices, string $default, string $help = ''): void
+    {
+        $current = (string) ComponentHelper::getParams()->get($key, $default);
+        echo '<tr><th scope="row"><label for="' . esc_attr($key) . '">' . esc_html($label) . '</label></th><td>';
+        echo '<select id="' . esc_attr($key) . '" name="' . esc_attr(ComponentHelper::OPTION . '[' . $key . ']') . '">';
+        foreach ($choices as $value => $text) {
+            echo '<option value="' . esc_attr((string) $value) . '"' . selected($current, (string) $value, false) . '>' . esc_html($text) . '</option>';
+        }
+        echo '</select>';
+        if ($help !== '') {
+            echo '<p class="description">' . esc_html($help) . '</p>';
+        }
+        echo '</td></tr>';
+    }
+
+    public static function render(): void
+    {
+        if (!current_user_can('manage_options')) {
+            return;
+        }
+
+        echo '<div class="wrap"><h1>CRMEvent — SuiteCRM Integration</h1>';
+        echo '<p>' . esc_html__('Add the [crmevent] shortcode to a page (one is created on activation). Use [crmevent view="tickets"] for a dedicated My Tickets page, or view="packages".', 'crmevent') . '</p>';
+        echo '<form method="post" action="options.php">';
+        settings_fields(self::GROUP);
+
+        echo '<h2>SuiteCRM</h2><table class="form-table" role="presentation">';
+        self::field('suitecrm_url', 'SuiteCRM URL', 'url', 'e.g. https://suitecrm.example.com');
+        self::field('suitecrm_user', 'API user');
+        self::field('suitecrm_password', 'API password', 'password');
+        self::select('default_registration_status', 'Default registration status', array('Confirmed' => 'Confirmed', 'Pending' => 'Pending'), 'Confirmed');
+        echo '<tr><th scope="row"><label for="page_id">Events page</label></th><td>';
+        wp_dropdown_pages(array(
+            'name'              => ComponentHelper::OPTION . '[page_id]',
+            'id'                => 'page_id',
+            'selected'          => (int) ComponentHelper::getParams()->get('page_id', 0),
+            'show_option_none'  => '— Select —',
+            'option_none_value' => '0',
+        ));
+        echo '<p class="description">The page containing the [crmevent] shortcode. All CRMEvent links and payment returns go here.</p></td></tr>';
+        echo '</table>';
+
+        echo '<h2>Ticket Donation Settings</h2><table class="form-table" role="presentation">';
+        self::select(
+            'ticket_donation_mode',
+            'Donation recording',
+            array('registration_only' => 'Registration only', 'crmfund' => 'Create CRMFund Donation records'),
+            'registration_only',
+            'Returned tickets and lower-priced exchanges are recorded as donations.'
+        );
+        self::field('ticket_donation_fund_id', 'CRMFund Fund ID', 'text', 'Used when CRMFund recording is enabled.');
+        echo '</table>';
+
+        echo '<h2>Payments</h2><table class="form-table" role="presentation">';
+        self::select('payment_gateway', 'Payment processor', array('none' => 'None (no online payment)', 'stripe' => 'Stripe', 'paypal_express' => 'PayPal Express'), 'none');
+        self::select('gateway_test_mode', 'Test mode', array('1' => 'Yes (sandbox)', '0' => 'No (live)'), '1');
+        self::field('currency', 'Currency', 'text', 'Three-letter code, e.g. USD.');
+        self::field('stripe_publishable_key', 'Stripe publishable key');
+        self::field('stripe_secret_key', 'Stripe secret key', 'password');
+        self::field('paypal_username', 'PayPal API username');
+        self::field('paypal_password', 'PayPal API password', 'password');
+        self::field('paypal_signature', 'PayPal API signature', 'password');
+        echo '</table>';
+
+        submit_button();
+        echo '</form></div>';
+    }
+}
