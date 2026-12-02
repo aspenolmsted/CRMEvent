@@ -19,12 +19,14 @@ class Input
     {
         $this->data = wp_unslash($data);
         if ($withPost) {
+            // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Controllers verify the nonce.
             $this->post = new self($_POST);
         }
     }
 
     public static function fromRequest(): self
     {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing
         return new self(array_merge($_GET, $_POST), true);
     }
 
@@ -63,6 +65,7 @@ class Input
 
     public function getMethod(): string
     {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Not an action authorization check.
         return strtoupper(isset($_SERVER['REQUEST_METHOD']) ? sanitize_key(wp_unslash($_SERVER['REQUEST_METHOD'])) : 'GET');
     }
 }

@@ -11,126 +11,126 @@ use Alliance\CrmEvent\Compat\HTMLHelper;
 use Alliance\CrmEvent\Compat\Route;
 use Alliance\CrmEvent\Compat\Text;
 
-$params = ComponentHelper::getParams('com_crmevent');
-$paymentGateway = strtolower(trim((string) $params->get('payment_gateway', 'none')));
-$stripePubKey = trim((string) $params->get('stripe_publishable_key', ''));
-$currency = (string) $params->get('currency', 'USD');
-$mapData = $this->mapData ?? array();
-$event = $mapData['event'] ?? array();
-$seats = $mapData['seats'] ?? array();
-$ticketTypes = $mapData['ticket_types'] ?? array();
-$source = $this->sourceTicket ?? array();
-$eventId = (string) ($event['id'] ?? '');
-$eventName = (string) ($event['name'] ?? '');
-$oldPrice = (float) ($source['price'] ?? 0);
+$crmeventParams = ComponentHelper::getParams('com_crmevent');
+$crmeventPaymentGateway = strtolower(trim((string) $crmeventParams->get('payment_gateway', 'none')));
+$crmeventStripePubKey = trim((string) $crmeventParams->get('stripe_publishable_key', ''));
+$crmeventCurrency = (string) $crmeventParams->get('currency', 'USD');
+$crmeventMapData = $this->mapData ?? array();
+$crmeventEvent = $crmeventMapData['event'] ?? array();
+$crmeventSeats = $crmeventMapData['seats'] ?? array();
+$crmeventTicketTypes = $crmeventMapData['ticket_types'] ?? array();
+$crmeventSource = $this->sourceTicket ?? array();
+$crmeventEventId = (string) ($crmeventEvent['id'] ?? '');
+$crmeventEventName = (string) ($crmeventEvent['name'] ?? '');
+$crmeventOldPrice = (float) ($crmeventSource['price'] ?? 0);
 ?>
 <div class="com-crmevent-exchange container my-4">
-    <h1 class="h3 mb-4"><?php echo Text::_('COM_CRMEVENT_EXCHANGE_TITLE'); ?></h1>
+    <h1 class="h3 mb-4"><?php echo esc_html(Text::_('COM_CRMEVENT_EXCHANGE_TITLE')); ?></h1>
 
     <?php if (!$this->isLoggedIn) : ?>
-        <div class="alert alert-info"><?php echo Text::_('COM_CRMEVENT_LOGIN_EXCHANGE'); ?></div>
-    <?php elseif (empty($source)) : ?>
-        <a class="btn btn-outline-secondary" href="<?php echo Route::_('index.php?option=com_crmevent&view=tickets'); ?>"><?php echo Text::_('COM_CRMEVENT_BACK_MY_TICKETS'); ?></a>
+        <div class="alert alert-info"><?php echo esc_html(Text::_('COM_CRMEVENT_LOGIN_EXCHANGE')); ?></div>
+    <?php elseif (empty($crmeventSource)) : ?>
+        <a class="btn btn-outline-secondary" href="<?php echo esc_url(Route::_('index.php?option=com_crmevent&view=tickets')); ?>"><?php echo esc_html(Text::_('COM_CRMEVENT_BACK_MY_TICKETS')); ?></a>
     <?php else : ?>
         <div class="card mb-4">
             <div class="card-body">
-                <h2 class="h5"><?php echo Text::_('COM_CRMEVENT_CURRENT_TICKET'); ?></h2>
-                <div><?php echo htmlspecialchars((string) ($source['event_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></div>
+                <h2 class="h5"><?php echo esc_html(Text::_('COM_CRMEVENT_CURRENT_TICKET')); ?></h2>
+                <div><?php echo esc_html((string) ($crmeventSource['event_name'] ?? '')); ?></div>
                 <div class="text-muted">
-                    <?php echo htmlspecialchars((string) ($source['seat_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
-                    · <?php echo htmlspecialchars($currency . ' ' . number_format($oldPrice, 2), ENT_QUOTES, 'UTF-8'); ?>
+                    <?php echo esc_html((string) ($crmeventSource['seat_name'] ?? '')); ?>
+                    · <?php echo esc_html($crmeventCurrency . ' ' . number_format($crmeventOldPrice, 2)); ?>
                 </div>
             </div>
         </div>
 
-        <form method="get" action="<?php echo Route::_('index.php'); ?>" class="card mb-4">
+        <form method="get" action="<?php echo esc_url(Route::_('index.php')); ?>" class="card mb-4">
             <div class="card-body">
                 <input type="hidden" name="option" value="com_crmevent">
                 <input type="hidden" name="view" value="exchange">
-                <input type="hidden" name="registration_id" value="<?php echo htmlspecialchars((string) $source['registration_id'], ENT_QUOTES, 'UTF-8'); ?>">
-                <input type="hidden" name="seat_id" value="<?php echo htmlspecialchars((string) $source['seat_id'], ENT_QUOTES, 'UTF-8'); ?>">
-                <label for="crmevent-target-event" class="form-label"><?php echo Text::_('COM_CRMEVENT_UPCOMING_EVENT'); ?></label>
+                <input type="hidden" name="registration_id" value="<?php echo esc_attr((string) $crmeventSource['registration_id']); ?>">
+                <input type="hidden" name="seat_id" value="<?php echo esc_attr((string) $crmeventSource['seat_id']); ?>">
+                <label for="crmevent-target-event" class="form-label"><?php echo esc_html(Text::_('COM_CRMEVENT_UPCOMING_EVENT')); ?></label>
                 <div class="d-flex gap-2">
                     <select id="crmevent-target-event" name="target_event_id" class="form-select" required>
-                        <option value=""><?php echo Text::_('COM_CRMEVENT_SELECT_EVENT'); ?></option>
-                        <?php foreach ($this->events as $targetEvent) : ?>
-                            <option value="<?php echo htmlspecialchars((string) $targetEvent['id'], ENT_QUOTES, 'UTF-8'); ?>"
-                                <?php echo (string) $targetEvent['id'] === $this->targetEventId ? 'selected' : ''; ?>>
-                                <?php echo htmlspecialchars((string) $targetEvent['name'] . ' — ' . (string) ($targetEvent['date_start'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
+                        <option value=""><?php echo esc_html(Text::_('COM_CRMEVENT_SELECT_EVENT')); ?></option>
+                        <?php foreach ($this->events as $crmeventTargetEvent) : ?>
+                            <option value="<?php echo esc_attr((string) $crmeventTargetEvent['id']); ?>"
+                                <?php selected((string) $crmeventTargetEvent['id'], $this->targetEventId); ?>>
+                                <?php echo esc_html((string) $crmeventTargetEvent['name'] . ' — ' . (string) ($crmeventTargetEvent['date_start'] ?? '')); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
-                    <button class="btn btn-outline-primary" type="submit"><?php echo Text::_('COM_CRMEVENT_LOAD_SEATS'); ?></button>
+                    <button class="btn btn-outline-primary" type="submit"><?php echo esc_html(Text::_('COM_CRMEVENT_LOAD_SEATS')); ?></button>
                 </div>
             </div>
         </form>
 
-        <?php if ($eventId !== '') : ?>
+        <?php if ($crmeventEventId !== '') : ?>
             <?php
-            $availableSeats = array_values(array_filter($seats, static function (array $seat): bool {
+            $crmeventAvailableSeats = array_values(array_filter($crmeventSeats, static function (array $seat): bool {
                 return (string) ($seat['seat_status'] ?? '') === 'Available';
             }));
             ?>
-            <?php if (empty($availableSeats) || empty($ticketTypes)) : ?>
-                <div class="alert alert-info"><?php echo Text::_('COM_CRMEVENT_NO_AVAILABLE_SEATS'); ?></div>
+            <?php if (empty($crmeventAvailableSeats) || empty($crmeventTicketTypes)) : ?>
+                <div class="alert alert-info"><?php echo esc_html(Text::_('COM_CRMEVENT_NO_AVAILABLE_SEATS')); ?></div>
             <?php else : ?>
-                <form id="crmevent-exchange-form" action="<?php echo Route::_('index.php?option=com_crmevent&task=ticket.exchange'); ?>" method="post" class="card">
+                <form id="crmevent-exchange-form" action="<?php echo esc_url(Route::_('index.php?option=com_crmevent&task=ticket.exchange')); ?>" method="post" class="card">
                     <div class="card-body">
-                        <h2 class="h5"><?php echo htmlspecialchars($eventName, ENT_QUOTES, 'UTF-8'); ?></h2>
-                        <input type="hidden" name="registration_id" value="<?php echo htmlspecialchars((string) $source['registration_id'], ENT_QUOTES, 'UTF-8'); ?>">
-                        <input type="hidden" name="source_seat_id" value="<?php echo htmlspecialchars((string) $source['seat_id'], ENT_QUOTES, 'UTF-8'); ?>">
-                        <input type="hidden" name="target_event_id" value="<?php echo htmlspecialchars($eventId, ENT_QUOTES, 'UTF-8'); ?>">
+                        <h2 class="h5"><?php echo esc_html($crmeventEventName); ?></h2>
+                        <input type="hidden" name="registration_id" value="<?php echo esc_attr((string) $crmeventSource['registration_id']); ?>">
+                        <input type="hidden" name="source_seat_id" value="<?php echo esc_attr((string) $crmeventSource['seat_id']); ?>">
+                        <input type="hidden" name="target_event_id" value="<?php echo esc_attr($crmeventEventId); ?>">
                         <input type="hidden" name="payment_method_token" id="crmevent-payment-token" value="">
 
                         <div class="mb-3">
-                            <label for="crmevent-target-seat" class="form-label"><?php echo Text::_('COM_CRMEVENT_REPLACEMENT_SEAT'); ?></label>
+                            <label for="crmevent-target-seat" class="form-label"><?php echo esc_html(Text::_('COM_CRMEVENT_REPLACEMENT_SEAT')); ?></label>
                             <select id="crmevent-target-seat" name="target_seat_id" class="form-select" required>
-                                <?php foreach ($availableSeats as $seat) : ?>
-                                    <?php $seatType = trim((string) ($seat['seat_type'] ?? '')) ?: 'Standard'; ?>
-                                    <option value="<?php echo htmlspecialchars((string) $seat['id'], ENT_QUOTES, 'UTF-8'); ?>"
-                                            data-seat-type="<?php echo htmlspecialchars($seatType, ENT_QUOTES, 'UTF-8'); ?>">
-                                        <?php echo htmlspecialchars((string) ($seat['name'] ?? $seat['id']) . ' — ' . $seatType, ENT_QUOTES, 'UTF-8'); ?>
+                                <?php foreach ($crmeventAvailableSeats as $crmeventSeat) : ?>
+                                    <?php $crmeventSeatType = trim((string) ($crmeventSeat['seat_type'] ?? '')) ?: 'Standard'; ?>
+                                    <option value="<?php echo esc_attr((string) $crmeventSeat['id']); ?>"
+                                            data-seat-type="<?php echo esc_attr($crmeventSeatType); ?>">
+                                        <?php echo esc_html((string) ($crmeventSeat['name'] ?? $crmeventSeat['id']) . ' — ' . $crmeventSeatType); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
 
                         <div class="mb-3">
-                            <label for="crmevent-target-ticket-type" class="form-label"><?php echo Text::_('COM_CRMEVENT_TICKET_TYPE'); ?></label>
+                            <label for="crmevent-target-ticket-type" class="form-label"><?php echo esc_html(Text::_('COM_CRMEVENT_TICKET_TYPE')); ?></label>
                             <select id="crmevent-target-ticket-type" name="target_ticket_type_id" class="form-select" required>
-                                <?php foreach ($ticketTypes as $ticketType) : ?>
-                                    <?php $seatType = trim((string) ($ticketType['seat_type'] ?? '')) ?: 'Standard'; ?>
-                                    <option value="<?php echo htmlspecialchars((string) $ticketType['id'], ENT_QUOTES, 'UTF-8'); ?>"
-                                            data-seat-type="<?php echo htmlspecialchars($seatType, ENT_QUOTES, 'UTF-8'); ?>"
-                                            data-price="<?php echo htmlspecialchars((string) ($ticketType['price'] ?? 0), ENT_QUOTES, 'UTF-8'); ?>">
-                                        <?php echo htmlspecialchars((string) $ticketType['name'] . ' — ' . $seatType . ' — ' . $currency . ' ' . number_format((float) ($ticketType['price'] ?? 0), 2), ENT_QUOTES, 'UTF-8'); ?>
+                                <?php foreach ($crmeventTicketTypes as $crmeventTicketType) : ?>
+                                    <?php $crmeventSeatType = trim((string) ($crmeventTicketType['seat_type'] ?? '')) ?: 'Standard'; ?>
+                                    <option value="<?php echo esc_attr((string) $crmeventTicketType['id']); ?>"
+                                            data-seat-type="<?php echo esc_attr($crmeventSeatType); ?>"
+                                            data-price="<?php echo esc_attr((string) ($crmeventTicketType['price'] ?? 0)); ?>">
+                                        <?php echo esc_html((string) $crmeventTicketType['name'] . ' — ' . $crmeventSeatType . ' — ' . $crmeventCurrency . ' ' . number_format((float) ($crmeventTicketType['price'] ?? 0), 2)); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
 
                         <div class="border-top pt-3 mb-3">
-                            <div><strong><?php echo Text::_('COM_CRMEVENT_ADDITIONAL_PAYMENT'); ?></strong> <span id="crmevent-exchange-due"></span></div>
+                            <div><strong><?php echo esc_html(Text::_('COM_CRMEVENT_ADDITIONAL_PAYMENT')); ?></strong> <span id="crmevent-exchange-due"></span></div>
                             <div id="crmevent-exchange-donation" class="text-muted small"></div>
-                            <div class="small text-muted"><?php echo Text::_('COM_CRMEVENT_ORIGINAL_VALUE_APPLIED'); ?></div>
+                            <div class="small text-muted"><?php echo esc_html(Text::_('COM_CRMEVENT_ORIGINAL_VALUE_APPLIED')); ?></div>
                         </div>
 
-                        <?php if ($paymentGateway === 'none') : ?>
-                            <div class="alert alert-warning"><?php echo Text::_('COM_CRMEVENT_GATEWAY_NOT_CONFIGURED'); ?></div>
-                        <?php elseif ($paymentGateway === 'stripe' && $stripePubKey === '') : ?>
-                            <div class="alert alert-warning"><?php echo Text::_('COM_CRMEVENT_STRIPE_NOT_CONFIGURED'); ?></div>
+                        <?php if ($crmeventPaymentGateway === 'none') : ?>
+                            <div class="alert alert-warning"><?php echo esc_html(Text::_('COM_CRMEVENT_GATEWAY_NOT_CONFIGURED')); ?></div>
+                        <?php elseif ($crmeventPaymentGateway === 'stripe' && $crmeventStripePubKey === '') : ?>
+                            <div class="alert alert-warning"><?php echo esc_html(Text::_('COM_CRMEVENT_STRIPE_NOT_CONFIGURED')); ?></div>
                         <?php endif; ?>
 
-                        <?php if ($paymentGateway === 'stripe' && $stripePubKey !== '') : ?>
+                        <?php if ($crmeventPaymentGateway === 'stripe' && $crmeventStripePubKey !== '') : ?>
                             <div id="crmevent-payment-section" class="mb-3" style="display:none;">
-                                <label for="crmevent-card-element" class="form-label"><?php echo Text::_('COM_CRMEVENT_CREDIT_CARD_DIFFERENCE'); ?></label>
+                                <label for="crmevent-card-element" class="form-label"><?php echo esc_html(Text::_('COM_CRMEVENT_CREDIT_CARD_DIFFERENCE')); ?></label>
                                 <div id="crmevent-card-element" class="form-control py-2"></div>
                                 <div id="crmevent-card-errors" class="text-danger small mt-1" role="alert"></div>
                             </div>
                         <?php endif; ?>
 
-                        <button type="submit" class="btn btn-primary" id="crmevent-exchange-submit"><?php echo Text::_('COM_CRMEVENT_CONFIRM_EXCHANGE'); ?></button>
-                        <?php echo HTMLHelper::_('form.token'); ?>
+                        <button type="submit" class="btn btn-primary" id="crmevent-exchange-submit"><?php echo esc_html(Text::_('COM_CRMEVENT_CONFIRM_EXCHANGE')); ?></button>
+                        <?php echo HTMLHelper::_('form.token'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- HTMLHelper returns WordPress-generated nonce field markup. ?>
                     </div>
                 </form>
             <?php endif; ?>
@@ -138,11 +138,11 @@ $oldPrice = (float) ($source['price'] ?? 0);
     <?php endif; ?>
 </div>
 
-<?php if ($paymentGateway === 'stripe' && $stripePubKey !== '' && $eventId !== '') : ?>
-    <script src="https://js.stripe.com/v3/"></script>
+<?php if ($crmeventEventId !== '' && $crmeventPaymentGateway === 'stripe' && $crmeventStripePubKey !== '') : ?>
+    <?php wp_enqueue_script('crmevent-stripe'); ?>
 <?php endif; ?>
 
-<?php if ($eventId !== '') : ?>
+<?php if ($crmeventEventId !== '') : ?>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     'use strict';
@@ -152,10 +152,10 @@ document.addEventListener('DOMContentLoaded', function () {
     var donationEl = document.getElementById('crmevent-exchange-donation');
     var paymentSection = document.getElementById('crmevent-payment-section');
     var form = document.getElementById('crmevent-exchange-form');
-    var oldPrice = <?php echo json_encode($oldPrice); ?>;
-    var currency = <?php echo json_encode($currency); ?>;
-    var gateway = <?php echo json_encode($paymentGateway); ?>;
-    var stripeKey = <?php echo json_encode($stripePubKey); ?>;
+    var oldPrice = <?php echo wp_json_encode($crmeventOldPrice); ?>;
+    var currency = <?php echo wp_json_encode($crmeventCurrency); ?>;
+    var gateway = <?php echo wp_json_encode($crmeventPaymentGateway); ?>;
+    var stripeKey = <?php echo wp_json_encode($crmeventStripePubKey); ?>;
     var stripe = null;
     var cardElement = null;
 

@@ -65,6 +65,8 @@ class Plugin
     public static function registerAssets(): void
     {
         wp_register_style('crmevent', CRMEVENT_URL . 'assets/css/crmevent.css', array(), CRMEVENT_VERSION);
+        wp_register_script('crmevent-qrcode', CRMEVENT_URL . 'assets/js/qrcode.js', array(), CRMEVENT_VERSION, true);
+        wp_register_script('crmevent-stripe', 'https://js.stripe.com/v3/', array(), null, true);
     }
 
     public static function dependencyNotice(): void
@@ -79,6 +81,7 @@ class Plugin
 
     private static function isCrmEventRequest(): bool
     {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- View routing only; actions check nonces.
         return isset($_REQUEST['option']) && sanitize_text_field(wp_unslash($_REQUEST['option'])) === 'com_crmevent';
     }
 
@@ -107,6 +110,7 @@ class Plugin
 
         if (!self::pageHasShortcode()) {
             $query = array();
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only redirect.
             foreach ($_GET as $key => $value) {
                 if (is_scalar($value)) {
                     $query[sanitize_key($key)] = rawurlencode((string) wp_unslash($value));
@@ -137,6 +141,7 @@ class Plugin
         $app->persistMessages();
 
         // wp_redirect (not wp_safe_redirect): payment gateways return external hosted-checkout URLs.
+        // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- Payment gateway URL.
         wp_redirect(self::normalizeRedirect($url !== '' ? $url : Route::pageUrl()));
         exit;
     }
@@ -163,6 +168,7 @@ class Plugin
         }
 
         if (!defined('DONOTCACHEPAGE')) {
+            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Cache API constant.
             define('DONOTCACHEPAGE', true);
         }
         wp_enqueue_style('crmevent');

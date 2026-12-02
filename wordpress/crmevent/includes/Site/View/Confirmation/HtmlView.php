@@ -23,7 +23,7 @@ class HtmlView extends BaseHtmlView
         $input = Factory::getApplication()->input;
         $this->registrationId = preg_replace('/[^a-zA-Z0-9\-]/', '', $input->getString('registration_id', ''));
         $this->eventId        = preg_replace('/[^a-zA-Z0-9\-]/', '', $input->getString('event_id', ''));
-        $this->txRef          = htmlspecialchars($input->getString('tx_ref', ''), ENT_QUOTES, 'UTF-8');
+        $this->txRef          = $input->getString('tx_ref', '');
         $subscriptionId = preg_replace('/[^a-zA-Z0-9\-]/', '', $input->getString('subscription_id', ''));
         if ($subscriptionId !== '') {
             $state = Factory::getApplication()->getUserState('com_crmevent.package_confirmation');

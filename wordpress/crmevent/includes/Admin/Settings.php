@@ -128,12 +128,26 @@ class Settings
         self::field('suitecrm_password', 'API password', 'password');
         self::select('default_registration_status', 'Default registration status', array('Confirmed' => 'Confirmed', 'Pending' => 'Pending'), 'Confirmed');
         echo '<tr><th scope="row"><label for="page_id">Events page</label></th><td>';
-        wp_dropdown_pages(array(
+        $selectedPageId = absint(ComponentHelper::getParams()->get('page_id', 0));
+        // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The dropdown is returned, then filtered below.
+        $pageDropdown = wp_dropdown_pages(array(
             'name'              => ComponentHelper::OPTION . '[page_id]',
             'id'                => 'page_id',
-            'selected'          => (int) ComponentHelper::getParams()->get('page_id', 0),
+            'selected'          => $selectedPageId,
             'show_option_none'  => '— Select —',
             'option_none_value' => '0',
+            'echo'              => false,
+        ));
+        // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+        echo wp_kses($pageDropdown, array(
+            'select' => array(
+                'name' => true,
+                'id'   => true,
+            ),
+            'option' => array(
+                'value'    => true,
+                'selected' => true,
+            ),
         ));
         echo '<p class="description">The page containing the [crmevent] shortcode. All CRMEvent links and payment returns go here.</p></td></tr>';
         echo '</table>';

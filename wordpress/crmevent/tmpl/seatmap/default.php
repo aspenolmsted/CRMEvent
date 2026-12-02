@@ -16,63 +16,63 @@ use Alliance\CrmEvent\Compat\Route;
 use Alliance\CrmEvent\Compat\Text;
 use Alliance\CrmEvent\Compat\Uri;
 
-$params         = ComponentHelper::getParams('com_crmevent');
-$paymentGateway = strtolower(trim((string) $params->get('payment_gateway', 'stripe')));
-$stripePubKey   = trim((string) $params->get('stripe_publishable_key', ''));
+$crmeventParams = ComponentHelper::getParams('com_crmevent');
+$crmeventPaymentGateway = strtolower(trim((string) $crmeventParams->get('payment_gateway', 'stripe')));
+$crmeventStripePubKey = trim((string) $crmeventParams->get('stripe_publishable_key', ''));
 
-$mapData     = $this->mapData ?? [];
-$event       = $mapData['event'] ?? ($this->event ?? []);
-$venueName   = $mapData['venue_name'] ?? ($this->venueName ?? ($event['venue_name'] ?? ''));
-$layout      = $mapData['layout'] ?? ($this->layout ?? []);
-$seats       = $mapData['seats'] ?? ($this->seats ?? []);
-$ticketTypes = $mapData['ticket_types'] ?? ($this->ticketTypes ?? []);
-$seatTypes   = [];
-foreach ($seats as $seat) {
-    $seatType = trim((string) ($seat['seat_type'] ?? '')) ?: 'Standard';
-    $seatTypes[$seatType] = $seatType;
+$crmeventMapData = $this->mapData ?? [];
+$crmeventEvent = $crmeventMapData['event'] ?? ($this->event ?? []);
+$crmeventVenueName = $crmeventMapData['venue_name'] ?? ($this->venueName ?? ($crmeventEvent['venue_name'] ?? ''));
+$crmeventLayout = $crmeventMapData['layout'] ?? ($this->layout ?? []);
+$crmeventSeats = $crmeventMapData['seats'] ?? ($this->seats ?? []);
+$crmeventTicketTypes = $crmeventMapData['ticket_types'] ?? ($this->ticketTypes ?? []);
+$crmeventSeatTypes = [];
+foreach ($crmeventSeats as $crmeventSeat) {
+    $crmeventSeatType = trim((string) ($crmeventSeat['seat_type'] ?? '')) ?: 'Standard';
+    $crmeventSeatTypes[$crmeventSeatType] = $crmeventSeatType;
 }
-ksort($seatTypes);
-$seatTypes = array_values($seatTypes);
+ksort($crmeventSeatTypes);
+$crmeventSeatTypes = array_values($crmeventSeatTypes);
 
 // Normalize overview_image path if stored as a relative SuiteCRM path
-if (!empty($layout['overview_image']) && strpos($layout['overview_image'], 'http') !== 0) {
-    $suiteBase = rtrim((string) $params->get('suitecrm_url', Uri::root()), '/');
+if (!empty($crmeventLayout['overview_image']) && strpos($crmeventLayout['overview_image'], 'http') !== 0) {
+    $crmeventSuiteBase = rtrim((string) $crmeventParams->get('suitecrm_url', Uri::root()), '/');
     // If Joomla lives in /joomla under the SuiteCRM root, strip /joomla when resolving /custom/...
-    if (preg_match('#/joomla/?$#i', $suiteBase)) {
-        $suiteBase = preg_replace('#/joomla/?$#i', '', $suiteBase);
+    if (preg_match('#/joomla/?$#i', $crmeventSuiteBase)) {
+        $crmeventSuiteBase = preg_replace('#/joomla/?$#i', '', $crmeventSuiteBase);
     }
-    $layout['overview_image'] = $suiteBase . '/' . ltrim($layout['overview_image'], '/');
+    $crmeventLayout['overview_image'] = $crmeventSuiteBase . '/' . ltrim($crmeventLayout['overview_image'], '/');
 }
 
-if (!empty($layout['areas']) && is_array($layout['areas'])) {
-    $suiteBase = rtrim((string) $params->get('suitecrm_url', Uri::root()), '/');
-    if (preg_match('#/joomla/?$#i', $suiteBase)) {
-        $suiteBase = preg_replace('#/joomla/?$#i', '', $suiteBase);
+if (!empty($crmeventLayout['areas']) && is_array($crmeventLayout['areas'])) {
+    $crmeventSuiteBase = rtrim((string) $crmeventParams->get('suitecrm_url', Uri::root()), '/');
+    if (preg_match('#/joomla/?$#i', $crmeventSuiteBase)) {
+        $crmeventSuiteBase = preg_replace('#/joomla/?$#i', '', $crmeventSuiteBase);
     }
-    foreach ($layout['areas'] as &$areaItem) {
-        if (!empty($areaItem['background_image']) && strpos($areaItem['background_image'], 'http') !== 0) {
-            $areaItem['background_image'] = $suiteBase . '/' . ltrim($areaItem['background_image'], '/');
+    foreach ($crmeventLayout['areas'] as &$crmeventAreaItem) {
+        if (!empty($crmeventAreaItem['background_image']) && strpos($crmeventAreaItem['background_image'], 'http') !== 0) {
+            $crmeventAreaItem['background_image'] = $crmeventSuiteBase . '/' . ltrim($crmeventAreaItem['background_image'], '/');
         }
     }
-    unset($areaItem);
+    unset($crmeventAreaItem);
 }
 
-$payload = [
-    'event'        => $event,
-    'venue_name'   => $venueName,
-    'layout'       => $layout,
-    'seats'        => $seats,
-    'ticket_types' => $ticketTypes,
+$crmeventPayload = [
+    'event'        => $crmeventEvent,
+    'venue_name'   => $crmeventVenueName,
+    'layout'       => $crmeventLayout,
+    'seats'        => $crmeventSeats,
+    'ticket_types' => $crmeventTicketTypes,
 ];
 
-$eventId = htmlspecialchars((string) ($event['id'] ?? ''), ENT_QUOTES, 'UTF-8');
+$crmeventEventId = (string) ($crmeventEvent['id'] ?? '');
 ?>
 <div class="com-crmevent-seatmap container my-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
-            <h1 class="h3 mb-1"><?php echo htmlspecialchars((string) ($event['name'] ?? 'Event Seating'), ENT_QUOTES, 'UTF-8'); ?></h1>
-            <?php if ($venueName !== '') : ?>
-                <div class="text-muted small"><?php echo htmlspecialchars((string) $venueName, ENT_QUOTES, 'UTF-8'); ?></div>
+            <h1 class="h3 mb-1"><?php echo esc_html((string) ($crmeventEvent['name'] ?? 'Event Seating')); ?></h1>
+            <?php if ($crmeventVenueName !== '') : ?>
+                <div class="text-muted small"><?php echo esc_html((string) $crmeventVenueName); ?></div>
             <?php endif; ?>
         </div>
 
@@ -119,28 +119,28 @@ $eventId = htmlspecialchars((string) ($event['id'] ?? ''), ENT_QUOTES, 'UTF-8');
                     Selected Seats (<span id="crmevent-selected-count">0</span>)
                 </div>
                 <div class="card-body">
-                    <form id="crmevent-seat-form" action="<?php echo Route::_('index.php?option=com_crmevent&task=registration.register&event_id=' . $eventId); ?>" method="post">
-                        <?php if (!empty($seatTypes)) : ?>
+                    <form id="crmevent-seat-form" action="<?php echo esc_url(Route::_('index.php?option=com_crmevent&task=registration.register&event_id=' . urlencode($crmeventEventId))); ?>" method="post">
+                        <?php if (!empty($crmeventSeatTypes)) : ?>
                             <div class="mb-3">
                                 <div class="form-label small fw-semibold">Ticket Type by Seat Type</div>
-                                <?php foreach ($seatTypes as $index => $seatType) : ?>
+                                <?php foreach ($crmeventSeatTypes as $crmeventIndex => $crmeventSeatType) : ?>
                                     <?php
-                                    $matchingTicketTypes = array_values(array_filter($ticketTypes, static function ($ticketType) use ($seatType) {
-                                        return (trim((string) ($ticketType['seat_type'] ?? '')) ?: 'Standard') === $seatType;
+                                    $crmeventMatchingTicketTypes = array_values(array_filter($crmeventTicketTypes, static function ($ticketType) use ($crmeventSeatType) {
+                                        return (trim((string) ($ticketType['seat_type'] ?? '')) ?: 'Standard') === $crmeventSeatType;
                                     }));
                                     ?>
                                     <div class="mb-2">
-                                        <label for="crmevent-ticket-type-<?php echo (int) $index; ?>" class="form-label small mb-1">
-                                            <?php echo htmlspecialchars($seatType, ENT_QUOTES, 'UTF-8'); ?>
+                                        <label for="crmevent-ticket-type-<?php echo (int) $crmeventIndex; ?>" class="form-label small mb-1">
+                                            <?php echo esc_html($crmeventSeatType); ?>
                                         </label>
-                                        <?php if (!empty($matchingTicketTypes)) : ?>
-                                            <select id="crmevent-ticket-type-<?php echo (int) $index; ?>"
+                                        <?php if (!empty($crmeventMatchingTicketTypes)) : ?>
+                                            <select id="crmevent-ticket-type-<?php echo (int) $crmeventIndex; ?>"
                                                     class="form-select form-select-sm crmevent-ticket-type"
-                                                    data-seat-type="<?php echo htmlspecialchars($seatType, ENT_QUOTES, 'UTF-8'); ?>">
-                                                <?php foreach ($matchingTicketTypes as $tt) : ?>
-                                                    <option value="<?php echo htmlspecialchars((string) $tt['id'], ENT_QUOTES, 'UTF-8'); ?>">
-                                                        <?php echo htmlspecialchars((string) $tt['name'], ENT_QUOTES, 'UTF-8'); ?>
-                                                        ($<?php echo number_format((float) ($tt['price'] ?? 0), 2); ?>)
+                                                    data-seat-type="<?php echo esc_attr($crmeventSeatType); ?>">
+                                                <?php foreach ($crmeventMatchingTicketTypes as $crmeventTicketType) : ?>
+                                                    <option value="<?php echo esc_attr((string) $crmeventTicketType['id']); ?>">
+                                                        <?php echo esc_html((string) $crmeventTicketType['name']); ?>
+                                                        ($<?php echo esc_html(number_format((float) ($crmeventTicketType['price'] ?? 0), 2)); ?>)
                                                     </option>
                                                 <?php endforeach; ?>
                                             </select>
@@ -187,7 +187,7 @@ $eventId = htmlspecialchars((string) ($event['id'] ?? ''), ENT_QUOTES, 'UTF-8');
                             </div>
                         </div>
 
-                        <?php if ($paymentGateway === 'stripe') : ?>
+                        <?php if ($crmeventPaymentGateway === 'stripe') : ?>
                             <div id="crmevent-payment-section" class="border-top pt-3 mb-3" style="display: none;">
                                 <label for="crmevent-card-element" class="form-label small fw-semibold mb-1">Credit Card *</label>
                                 <div id="crmevent-card-element" class="form-control form-control-sm py-2"></div>
@@ -208,8 +208,8 @@ $eventId = htmlspecialchars((string) ($event['id'] ?? ''), ENT_QUOTES, 'UTF-8');
                             Complete Registration
                         </button>
 
-                        <input type="hidden" name="event_id" value="<?php echo $eventId; ?>">
-                        <?php echo HTMLHelper::_('form.token'); ?>
+                        <input type="hidden" name="event_id" value="<?php echo esc_attr($crmeventEventId); ?>">
+                        <?php echo HTMLHelper::_('form.token'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- HTMLHelper returns WordPress-generated nonce field markup. ?>
                     </form>
                 </div>
             </div>
@@ -217,11 +217,10 @@ $eventId = htmlspecialchars((string) ($event['id'] ?? ''), ENT_QUOTES, 'UTF-8');
     </div>
 </div>
 
-<?php if ($paymentGateway === 'stripe' && $stripePubKey !== '') : ?>
-    <script src="https://js.stripe.com/v3/"></script>
+<script type="application/json" id="crmevent-map-data"><?php echo wp_json_encode($crmeventPayload, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?></script>
+<?php if ($crmeventPaymentGateway === 'stripe' && $crmeventStripePubKey !== '') : ?>
+    <?php wp_enqueue_script('crmevent-stripe'); ?>
 <?php endif; ?>
-
-<script type="application/json" id="crmevent-map-data"><?php echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG); ?></script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -298,8 +297,8 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Stripe Elements setup
-    var paymentGateway = <?php echo json_encode($paymentGateway); ?>;
-    var stripePubKey = <?php echo json_encode($stripePubKey); ?>;
+    var paymentGateway = <?php echo wp_json_encode($crmeventPaymentGateway); ?>;
+    var stripePubKey = <?php echo wp_json_encode($crmeventStripePubKey); ?>;
     var paymentSectionEl = document.getElementById('crmevent-payment-section');
     var cardErrorsEl = document.getElementById('crmevent-card-errors');
     var paymentTokenInput = document.getElementById('crmevent-payment-token');

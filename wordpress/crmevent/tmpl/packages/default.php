@@ -10,38 +10,38 @@ use Alliance\CrmEvent\Compat\Route;
 use Alliance\CrmEvent\Compat\Text;
 ?>
 <div class="com-crmevent-packages container my-4">
-    <h1 class="h3 mb-3"><?php echo Text::_('COM_CRMEVENT_PACKAGES'); ?></h1>
+    <h1 class="h3 mb-3"><?php echo esc_html(Text::_('COM_CRMEVENT_PACKAGES')); ?></h1>
     <?php if (empty($this->packages)) : ?>
-        <div class="alert alert-info"><?php echo Text::_('COM_CRMEVENT_NO_PACKAGES'); ?></div>
+        <div class="alert alert-info"><?php echo esc_html(Text::_('COM_CRMEVENT_NO_PACKAGES')); ?></div>
     <?php else : ?>
         <div class="row g-3">
-            <?php foreach ($this->packages as $package) : ?>
+            <?php foreach ($this->packages as $crmeventPackage) : ?>
                 <div class="col-md-6 col-xl-4">
                     <article class="card h-100 shadow-sm">
                         <div class="card-body d-flex flex-column">
-                            <h2 class="h5"><?php echo htmlspecialchars((string) ($package['name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></h2>
-                            <?php if (!empty($package['description'])) : ?>
-                                <p class="text-muted"><?php echo nl2br(htmlspecialchars((string) $package['description'], ENT_QUOTES, 'UTF-8')); ?></p>
+                            <h2 class="h5"><?php echo esc_html((string) ($crmeventPackage['name'] ?? '')); ?></h2>
+                            <?php if (!empty($crmeventPackage['description'])) : ?>
+                                <p class="text-muted"><?php echo nl2br(esc_html((string) $crmeventPackage['description'])); ?></p>
                             <?php endif; ?>
-                            <?php if ((int) ($package['minimum_programs'] ?? 0) > 0) : ?>
+                            <?php if ((int) ($crmeventPackage['minimum_programs'] ?? 0) > 0) : ?>
                                 <p class="small mb-2">
-                                    <?php echo Text::sprintf(
+                                    <?php echo esc_html(Text::sprintf(
                                         'COM_CRMEVENT_PACKAGE_PROGRAM_RULE',
-                                        (int) $package['minimum_programs']
-                                    ); ?>
+                                        (int) $crmeventPackage['minimum_programs']
+                                    )); ?>
                                 </p>
                             <?php endif; ?>
                             <ul class="small ps-3 mb-3">
-                                <?php foreach (($package['events'] ?? array()) as $event) : ?>
+                                <?php foreach (($crmeventPackage['events'] ?? array()) as $crmeventEvent) : ?>
                                     <li>
-                                        <?php echo htmlspecialchars((string) ($event['event_name'] ?? $event['event_id']), ENT_QUOTES, 'UTF-8'); ?>
-                                        <?php echo !empty($event['required']) ? '(' . Text::_('COM_CRMEVENT_REQUIRED') . ')' : '(' . Text::_('COM_CRMEVENT_OPTIONAL') . ')'; ?>
+                                        <?php echo esc_html((string) ($crmeventEvent['event_name'] ?? $crmeventEvent['event_id'])); ?>
+                                        <?php echo !empty($crmeventEvent['required']) ? '(' . esc_html(Text::_('COM_CRMEVENT_REQUIRED')) . ')' : '(' . esc_html(Text::_('COM_CRMEVENT_OPTIONAL')) . ')'; ?>
                                     </li>
                                 <?php endforeach; ?>
                             </ul>
                             <a class="btn btn-primary mt-auto"
-                               href="<?php echo Route::_('index.php?option=com_crmevent&view=package&package_id=' . urlencode((string) $package['id'])); ?>">
-                                <?php echo Text::_('COM_CRMEVENT_VIEW_PACKAGE'); ?>
+                               href="<?php echo esc_url(Route::_('index.php?option=com_crmevent&view=package&package_id=' . urlencode((string) $crmeventPackage['id']))); ?>">
+                                <?php echo esc_html(Text::_('COM_CRMEVENT_VIEW_PACKAGE')); ?>
                             </a>
                         </div>
                     </article>

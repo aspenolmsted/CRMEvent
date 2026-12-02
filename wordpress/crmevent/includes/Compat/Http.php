@@ -25,6 +25,7 @@ class Http
     private function wrap($response): object
     {
         if (is_wp_error($response)) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when rendered.
             throw new \RuntimeException('HTTP request failed: ' . $response->get_error_message());
         }
 

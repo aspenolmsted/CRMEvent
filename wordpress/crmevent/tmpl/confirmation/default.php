@@ -14,41 +14,41 @@ use Alliance\CrmEvent\Compat\Uri;
     </div>
 
     <?php if (!empty($this->packageConfirmation)) : ?>
-        <p><strong>Package:</strong> <?php echo htmlspecialchars((string) ($this->packageConfirmation['package_name'] ?? 'Event package'), ENT_QUOTES, 'UTF-8'); ?></p>
-        <p><strong>Subscription Reference:</strong> <?php echo htmlspecialchars((string) ($this->packageConfirmation['subscription_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
-        <?php foreach (($this->packageConfirmation['registrations'] ?? array()) as $registration) : ?>
-            <?php if (!empty($registration['event_id'])) : ?>
+        <p><strong>Package:</strong> <?php echo esc_html((string) ($this->packageConfirmation['package_name'] ?? 'Event package')); ?></p>
+        <p><strong>Subscription Reference:</strong> <?php echo esc_html((string) ($this->packageConfirmation['subscription_id'] ?? '')); ?></p>
+        <?php foreach (($this->packageConfirmation['registrations'] ?? array()) as $crmeventRegistration) : ?>
+            <?php if (!empty($crmeventRegistration['event_id'])) : ?>
                 <p class="mb-1">
-                    <?php echo htmlspecialchars((string) ($registration['event_name'] ?? 'Event'), ENT_QUOTES, 'UTF-8'); ?>
-                    — <?php echo htmlspecialchars(implode(', ', array_map('strval', $registration['seats'] ?? array())), ENT_QUOTES, 'UTF-8'); ?>
-                    <a href="<?php echo Uri::base() . 'index.php?option=com_crmevent&view=seatmap&event_id=' . urlencode((string) $registration['event_id']); ?>">View map</a>
+                    <?php echo esc_html((string) ($crmeventRegistration['event_name'] ?? 'Event')); ?>
+                    — <?php echo esc_html(implode(', ', array_map('strval', $crmeventRegistration['seats'] ?? array()))); ?>
+                    <a href="<?php echo esc_url(Uri::base() . 'index.php?option=com_crmevent&view=seatmap&event_id=' . urlencode((string) $crmeventRegistration['event_id'])); ?>">View map</a>
                 </p>
             <?php endif; ?>
         <?php endforeach; ?>
     <?php else : ?>
     <p style="color: #334155; font-size: 15px; margin-bottom: 10px;">
-        <strong>Registration Reference:</strong> <?php echo htmlspecialchars($this->registrationId, ENT_QUOTES, 'UTF-8'); ?>
+        <strong>Registration Reference:</strong> <?php echo esc_html($this->registrationId); ?>
     </p>
     <?php endif; ?>
 
     <?php if ($this->txRef !== '') : ?>
         <p style="color: #334155; font-size: 15px; margin-bottom: 18px;">
-            <strong>Payment Transaction ID:</strong> <?php echo $this->txRef; ?>
+            <strong>Payment Transaction ID:</strong> <?php echo esc_html($this->txRef); ?>
         </p>
     <?php endif; ?>
 
     <div style="display: flex; gap: 12px; margin-top: 20px;">
         <?php if (!empty($this->packageConfirmation['subscription_id'])) : ?>
-            <a href="<?php echo Uri::base() . 'index.php?option=com_crmevent&view=package&subscription_id=' . urlencode((string) $this->packageConfirmation['subscription_id']); ?>" class="btn btn-primary">
+            <a href="<?php echo esc_url(Uri::base() . 'index.php?option=com_crmevent&view=package&subscription_id=' . urlencode((string) $this->packageConfirmation['subscription_id'])); ?>" class="btn btn-primary">
                 View Package Maps
             </a>
         <?php endif; ?>
         <?php if ($this->eventId !== '') : ?>
-            <a href="<?php echo Uri::base() . 'index.php?option=com_crmevent&view=seatmap&event_id=' . urlencode($this->eventId); ?>" class="btn btn-primary">
+            <a href="<?php echo esc_url(Uri::base() . 'index.php?option=com_crmevent&view=seatmap&event_id=' . urlencode($this->eventId)); ?>" class="btn btn-primary">
                 Back to Event Seat Map
             </a>
         <?php endif; ?>
-        <a href="<?php echo Uri::base() . 'index.php?option=com_crmevent&view=events'; ?>" class="btn btn-secondary">
+        <a href="<?php echo esc_url(Uri::base() . 'index.php?option=com_crmevent&view=events'); ?>" class="btn btn-secondary">
             View All Events
         </a>
     </div>

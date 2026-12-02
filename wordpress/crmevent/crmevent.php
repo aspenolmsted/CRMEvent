@@ -1,13 +1,13 @@
 <?php
 /**
  * Plugin Name:       CRMEvent
- * Plugin URI:        https://alliance.biz
+ * Plugin URI:        https://github.com/aspenolmsted/CRMEvent
  * Description:       Event and package listings, interactive seat maps, ticket checkout, and ticket returns/exchanges backed by SuiteCRM (WordPress edition of the CRMEvent Joomla component). Requires the CRMPayments plugin for card/PayPal payments.
  * Version:           2.2.12
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            Aspen Olmsted
- * Author URI:        https://alliance.biz
+ * Author URI:        https://www.linkedin.com/in/aspeno/
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       crmevent
