@@ -102,6 +102,18 @@ $dictionary['ev_TicketTypes'] = [
             'len' => '50',
             'default' => 'Active',
         ],
+        'available_single' => [
+            'name' => 'available_single',
+            'vname' => 'LBL_AVAILABLE_SINGLE',
+            'type' => 'bool',
+            'default' => 1,
+        ],
+        'available_package' => [
+            'name' => 'available_package',
+            'vname' => 'LBL_AVAILABLE_PACKAGE',
+            'type' => 'bool',
+            'default' => 1,
+        ],
         'ev_registrations' => [
             'name' => 'ev_registrations',
             'type' => 'link',

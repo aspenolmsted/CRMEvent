@@ -15,6 +15,9 @@ use Joomla\CMS\Language\Text;
         <a class="btn btn-outline-primary" href="<?php echo Route::_('index.php?option=com_crmevent&view=tickets'); ?>">
             <?php echo Text::_('COM_CRMEVENT_MY_TICKETS'); ?>
         </a>
+        <a class="btn btn-outline-primary" href="<?php echo Route::_('index.php?option=com_crmevent&view=packages'); ?>">
+            <?php echo Text::_('COM_CRMEVENT_PACKAGES'); ?>
+        </a>
     </p>
 
     <?php if (empty($this->events)) : ?>

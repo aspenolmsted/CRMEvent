@@ -147,6 +147,33 @@ $dictionary['ev_Registrations'] = [
             'source' => 'non-db',
             'vname' => 'LBL_PURCHASED_BY_CONTACT',
         ],
+        'package_subscription_id' => [
+            'name' => 'package_subscription_id',
+            'vname' => 'LBL_PACKAGE_SUBSCRIPTION_ID',
+            'type' => 'id',
+            'reportable' => false,
+        ],
+        'package_subscription_name' => [
+            'name' => 'package_subscription_name',
+            'rname' => 'name',
+            'id_name' => 'package_subscription_id',
+            'vname' => 'LBL_PACKAGE_SUBSCRIPTION',
+            'type' => 'relate',
+            'link' => 'ev_package_subscriptions',
+            'table' => 'ev_package_subscriptions',
+            'isnull' => 'true',
+            'module' => 'ev_PackageSubscriptions',
+            'dbType' => 'varchar',
+            'len' => '255',
+            'source' => 'non-db',
+        ],
+        'ev_package_subscriptions' => [
+            'name' => 'ev_package_subscriptions',
+            'type' => 'link',
+            'relationship' => 'ev_package_subscriptions_ev_registrations',
+            'source' => 'non-db',
+            'vname' => 'LBL_PACKAGE_SUBSCRIPTION',
+        ],
         'registration_status' => [
             'name' => 'registration_status',
             'vname' => 'LBL_REGISTRATION_STATUS',
@@ -311,6 +338,15 @@ $dictionary['ev_Registrations'] = [
             'rhs_key' => 'purchased_by_contact_id',
             'relationship_type' => 'one-to-many',
         ],
+        'ev_package_subscriptions_ev_registrations' => [
+            'lhs_module' => 'ev_PackageSubscriptions',
+            'lhs_table' => 'ev_package_subscriptions',
+            'lhs_key' => 'id',
+            'rhs_module' => 'ev_Registrations',
+            'rhs_table' => 'ev_registrations',
+            'rhs_key' => 'package_subscription_id',
+            'relationship_type' => 'one-to-many',
+        ],
     ],
     'indices' => [
         [
@@ -322,6 +358,11 @@ $dictionary['ev_Registrations'] = [
             'name' => 'idx_ev_reg_checkin_token',
             'type' => 'index',
             'fields' => ['checkin_token'],
+        ],
+        [
+            'name' => 'idx_ev_reg_package_subscription',
+            'type' => 'index',
+            'fields' => ['package_subscription_id', 'deleted'],
         ],
     ],
 ];

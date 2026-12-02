@@ -15,13 +15,13 @@ $manifest = array(
     'readme' => 'README.md',
     'key' => 'ev_events',
     'author' => 'Aspen Olmsted',
-    'description' => 'Event ticketing, registration, seat maps, ticket returns and exchanges, donation tracking, and Joomla integration for SuiteCRM.',
+    'description' => 'Event ticketing, packages, subscriptions, registration, seat maps, ticket returns and exchanges, donation tracking, and Joomla integration for SuiteCRM.',
     'icon' => '',
     'is_uninstallable' => true,
     'name' => 'CRMEvent',
-    'published_date' => '2026-11-29 18:58:00',
+    'published_date' => '2026-12-02 09:30:00',
     'type' => 'module',
-    'version' => '1.0.12',
+    'version' => '1.0.14',
     'remove_tables' => 'prompt',
 );
 
@@ -34,6 +34,12 @@ $installdefs = array(
             'module' => 'ev_Venues',
             'class' => 'ev_Venues',
             'path' => 'modules/ev_Venues/ev_Venues.php',
+            'tab' => true,
+        ),
+        array(
+            'module' => 'ev_Programs',
+            'class' => 'ev_Programs',
+            'path' => 'modules/ev_Programs/ev_Programs.php',
             'tab' => true,
         ),
         array(
@@ -60,6 +66,24 @@ $installdefs = array(
             'path' => 'modules/ev_Registrations/ev_Registrations.php',
             'tab' => true,
         ),
+        array(
+            'module' => 'ev_Packages',
+            'class' => 'ev_Packages',
+            'path' => 'modules/ev_Packages/ev_Packages.php',
+            'tab' => true,
+        ),
+        array(
+            'module' => 'ev_PackageEvents',
+            'class' => 'ev_PackageEvents',
+            'path' => 'modules/ev_PackageEvents/ev_PackageEvents.php',
+            'tab' => false,
+        ),
+        array(
+            'module' => 'ev_PackageSubscriptions',
+            'class' => 'ev_PackageSubscriptions',
+            'path' => 'modules/ev_PackageSubscriptions/ev_PackageSubscriptions.php',
+            'tab' => false,
+        ),
     ),
 
     // 2. Copy Module Directories & Custom Extensions
@@ -67,6 +91,10 @@ $installdefs = array(
         array(
             'from' => '<basepath>/modules/ev_Venues',
             'to' => 'modules/ev_Venues',
+        ),
+        array(
+            'from' => '<basepath>/modules/ev_Programs',
+            'to' => 'modules/ev_Programs',
         ),
         array(
             'from' => '<basepath>/modules/ev_VenueSeats',
@@ -83,6 +111,18 @@ $installdefs = array(
         array(
             'from' => '<basepath>/modules/ev_Registrations',
             'to' => 'modules/ev_Registrations',
+        ),
+        array(
+            'from' => '<basepath>/modules/ev_Packages',
+            'to' => 'modules/ev_Packages',
+        ),
+        array(
+            'from' => '<basepath>/modules/ev_PackageEvents',
+            'to' => 'modules/ev_PackageEvents',
+        ),
+        array(
+            'from' => '<basepath>/modules/ev_PackageSubscriptions',
+            'to' => 'modules/ev_PackageSubscriptions',
         ),
         array(
             'from' => '<basepath>/custom/Extension/application/Ext/EntryPointRegistry',

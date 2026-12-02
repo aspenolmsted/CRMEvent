@@ -221,4 +221,218 @@ class RegistrationController extends BaseController
         $this->setRedirect($this->getSeatmapRedirectUrl($eventId));
         return false;
     }
+
+    private function getPackageRedirectUrl(string $packageId): string
+    {
+        $cleanId = preg_replace('/[^a-zA-Z0-9\-]/', '', $packageId);
+        if ($cleanId === '') {
+            return Uri::base() . 'index.php?option=com_crmevent&view=packages';
+        }
+
+        return Uri::base() . 'index.php?option=com_crmevent&view=package&package_id=' . urlencode($cleanId);
+    }
+
+    private function setPackageConfirmation(array $pending, string $transactionRef): string
+    {
+        $items = array();
+        foreach ($pending['registrations'] as $registration) {
+            $items[] = array(
+                'event_name' => (string) ($registration['event_name'] ?? 'Event'),
+                'event_id' => (string) ($registration['event_id'] ?? ''),
+                'seats' => $registration['seats'] ?? array(),
+            );
+        }
+
+        $this->app->setUserState('com_crmevent.package_confirmation', array(
+            'subscription_id' => (string) $pending['subscription_id'],
+            'package_name' => (string) $pending['package_name'],
+            'registrations' => $items,
+            'transaction_id' => $transactionRef,
+        ));
+
+        return Uri::base() . 'index.php?option=com_crmevent&view=confirmation&subscription_id='
+            . urlencode((string) $pending['subscription_id'])
+            . '&tx_ref=' . urlencode($transactionRef);
+    }
+
+    public function purchasePackage(): bool
+    {
+        if (!Session::checkToken()) {
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_INVALID_SECURITY_REGISTRATION'), 'error');
+            $this->setRedirect($this->getPackageRedirectUrl($this->app->input->getString('package_id', '')));
+            return false;
+        }
+
+        $input = $this->app->input;
+        $packageId = preg_replace('/[^a-zA-Z0-9\-]/', '', $input->getString('package_id', ''));
+        $selectedSeats = json_decode($input->getString('selected_seats_by_event', '{}'), true);
+        $ticketTypes = json_decode($input->getString('ticket_types_by_event', '{}'), true);
+        $gaQuantities = json_decode($input->getString('ga_quantities_by_event', '{}'), true);
+        $redirectUrl = $this->getPackageRedirectUrl($packageId);
+        if (!is_array($selectedSeats) || !is_array($ticketTypes) || !is_array($gaQuantities)) {
+            $this->app->enqueueMessage('The package seat selection is invalid. Please select your seats again.', 'error');
+            $this->setRedirect($redirectUrl);
+            return false;
+        }
+
+        $client = new SuiteCrmClient();
+        $pending = null;
+        try {
+            $pending = $client->createPendingPackageSubscription(array(
+                'package_id' => $packageId,
+                'selected_seats_by_event' => $selectedSeats,
+                'ticket_types_by_event' => $ticketTypes,
+                'ga_quantities_by_event' => $gaQuantities,
+                'first_name' => trim($input->getString('first_name', '')),
+                'last_name' => trim($input->getString('last_name', '')),
+                'email' => trim($input->getString('email', '')),
+                'phone' => trim($input->getString('phone', '')),
+                'badge_name' => trim($input->getString('badge_name', '')),
+            ));
+
+            $totalAmount = (float) $pending['total_amount'];
+            $txRef = '';
+            if (!empty($pending['requires_charge']) && $totalAmount > 0) {
+                $params = ComponentHelper::getParams('com_crmevent');
+                $returnUrl = Uri::base() . 'index.php?option=com_crmevent&task=registration.packagePaypalReturn'
+                    . '&subscription_id=' . urlencode((string) $pending['subscription_id']);
+                $cancelUrl = Uri::base() . 'index.php?option=com_crmevent&task=registration.packagePaypalCancel'
+                    . '&subscription_id=' . urlencode((string) $pending['subscription_id']);
+
+                $paymentService = new PaymentGatewayService();
+                $payResult = $paymentService->purchase($params, array(
+                    'amount' => $totalAmount,
+                    'currency' => (string) $params->get('currency', 'USD'),
+                    'description' => (string) $pending['package_name'] . ' package subscription',
+                    'reference_id' => (string) $pending['subscription_id'],
+                    'payment_method_token' => trim($input->getString('payment_method_token', '')),
+                    'return_url' => $returnUrl,
+                    'cancel_url' => $cancelUrl,
+                ));
+
+                if ($payResult->isRedirect && !empty($payResult->redirectUrl)) {
+                    $this->setRedirect($payResult->redirectUrl);
+                    return true;
+                }
+                if (!$payResult->isSuccessful) {
+                    throw new \RuntimeException($payResult->message ?: Text::_('COM_CRMEVENT_PAYMENT_DECLINED'));
+                }
+
+                $txRef = (string) ($payResult->transactionReference ?? '');
+                $client->finalizePackageSubscription(
+                    $pending['registration_ids'],
+                    (string) $pending['subscription_id'],
+                    $totalAmount,
+                    $txRef
+                );
+            }
+
+            $this->setRedirect($this->setPackageConfirmation($pending, $txRef));
+            return true;
+        } catch (\Throwable $e) {
+            if (is_array($pending)) {
+                try {
+                    $client->cancelPackageSubscription(
+                        $pending['registration_ids'],
+                        (string) $pending['subscription_id'],
+                        $e->getMessage()
+                    );
+                } catch (\Throwable $cleanupError) {
+                    $this->app->enqueueMessage('Package seat cleanup failed: ' . $cleanupError->getMessage(), 'error');
+                }
+            }
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_REGISTRATION_FAILED') . ' ' . $e->getMessage(), 'error');
+            $this->setRedirect($redirectUrl);
+            return false;
+        }
+    }
+
+    public function packagePaypalReturn(): bool
+    {
+        $subscriptionId = preg_replace(
+            '/[^a-zA-Z0-9\-]/',
+            '',
+            $this->app->input->getString('subscription_id', '')
+        );
+        if ($subscriptionId === '') {
+            $this->app->enqueueMessage('The PayPal package reference is missing.', 'error');
+            $this->setRedirect($this->getPackageRedirectUrl(''));
+            return false;
+        }
+
+        $client = new SuiteCrmClient();
+        try {
+            $paymentData = $client->getPackageSubscriptionPaymentData($subscriptionId);
+            $params = ComponentHelper::getParams('com_crmevent');
+            $currentUrl = Uri::getInstance()->toString();
+            $paymentService = new PaymentGatewayService();
+            $payResult = $paymentService->completePurchase($params, array(
+                'amount' => (float) $paymentData['total_amount'],
+                'currency' => (string) $params->get('currency', 'USD'),
+                'reference_id' => $subscriptionId,
+                'return_url' => $currentUrl,
+                'cancel_url' => $currentUrl,
+            ));
+            if (!$payResult->isSuccessful) {
+                throw new \RuntimeException($payResult->message ?: 'PayPal package payment could not be completed.');
+            }
+
+            $txRef = (string) ($payResult->transactionReference ?? '');
+            $client->finalizePackageSubscription(
+                $paymentData['registration_ids'],
+                $subscriptionId,
+                (float) $paymentData['total_amount'],
+                $txRef
+            );
+
+            $packageName = (string) ($paymentData['package_name'] ?? 'Event package');
+            $this->app->setUserState('com_crmevent.package_confirmation', array(
+                'subscription_id' => $subscriptionId,
+                'package_name' => $packageName,
+                'registrations' => array(),
+                'transaction_id' => $txRef,
+            ));
+            $this->setRedirect(
+                Uri::base() . 'index.php?option=com_crmevent&view=confirmation&subscription_id='
+                . urlencode($subscriptionId) . '&tx_ref=' . urlencode($txRef)
+            );
+            return true;
+        } catch (\Throwable $e) {
+            try {
+                $paymentData = $client->getPackageSubscriptionPaymentData($subscriptionId);
+                $client->cancelPackageSubscription($paymentData['registration_ids'], $subscriptionId, $e->getMessage());
+            } catch (\Throwable $cleanupError) {
+                $this->app->enqueueMessage('Package seat cleanup failed: ' . $cleanupError->getMessage(), 'error');
+            }
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_PAYPAL_FAILED') . ' ' . $e->getMessage(), 'error');
+            $this->setRedirect($this->getPackageRedirectUrl(''));
+            return false;
+        }
+    }
+
+    public function packagePaypalCancel(): bool
+    {
+        $subscriptionId = preg_replace(
+            '/[^a-zA-Z0-9\-]/',
+            '',
+            $this->app->input->getString('subscription_id', '')
+        );
+        if ($subscriptionId !== '') {
+            try {
+                $client = new SuiteCrmClient();
+                $paymentData = $client->getPackageSubscriptionPaymentData($subscriptionId);
+                $client->cancelPackageSubscription(
+                    $paymentData['registration_ids'],
+                    $subscriptionId,
+                    'Cancelled at PayPal checkout.'
+                );
+            } catch (\Throwable $e) {
+                $this->app->enqueueMessage('Unable to release package seats: ' . $e->getMessage(), 'error');
+            }
+        }
+
+        $this->app->enqueueMessage(Text::_('COM_CRMEVENT_PAYPAL_CANCELLED'), 'warning');
+        $this->setRedirect($this->getPackageRedirectUrl(''));
+        return false;
+    }
 }

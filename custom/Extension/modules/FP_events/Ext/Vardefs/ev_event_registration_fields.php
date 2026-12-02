@@ -1,5 +1,37 @@
 <?php
 
+$dictionary['FP_events']['fields']['program_id_c'] = [
+    'name' => 'program_id_c',
+    'vname' => 'LBL_PROGRAM_ID',
+    'type' => 'id',
+    'reportable' => false,
+    'studio' => false,
+];
+
+$dictionary['FP_events']['fields']['program_name_c'] = [
+    'name' => 'program_name_c',
+    'rname' => 'name',
+    'id_name' => 'program_id_c',
+    'vname' => 'LBL_PROGRAM',
+    'type' => 'relate',
+    'link' => 'ev_programs',
+    'table' => 'ev_programs',
+    'isnull' => 'true',
+    'module' => 'ev_Programs',
+    'dbType' => 'varchar',
+    'len' => '255',
+    'source' => 'non-db',
+    'studio' => 'visible',
+];
+
+$dictionary['FP_events']['fields']['ev_programs'] = [
+    'name' => 'ev_programs',
+    'type' => 'link',
+    'relationship' => 'ev_programs_fp_events',
+    'source' => 'non-db',
+    'vname' => 'LBL_PROGRAM',
+];
+
 $dictionary['FP_events']['fields']['venue_id_c'] = [
     'name' => 'venue_id_c',
     'vname' => 'LBL_VENUE_ID',

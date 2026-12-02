@@ -2,10 +2,10 @@
 <updates>
     <update>
         <name>CRMEvent</name>
-        <description>Event listings, ticket checkout, seat maps, and authenticated ticket management integrated with SuiteCRM and Omnipay.</description>
+        <description>Event and package listings, package subscriptions, ticket checkout, seat maps, and authenticated ticket management integrated with SuiteCRM and Omnipay.</description>
         <element>com_crmevent</element>
         <type>component</type>
-        <version>2.2.10</version>
+        <version>2.2.12</version>
         <client>0</client>
         <infourl title="CRMEvent">https://alliance.biz/joomla/extensions/crmevent</infourl>
         <downloads>

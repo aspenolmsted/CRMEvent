@@ -35,6 +35,8 @@ class ev_Registrations extends Basic
     public $contact_name;
     public $purchased_by_contact_id;
     public $purchased_by_contact_name;
+    public $package_subscription_id;
+    public $package_subscription_name;
     public $registration_status;
     public $quantity;
     public $amount_paid;

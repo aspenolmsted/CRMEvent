@@ -56,7 +56,10 @@ class HtmlView extends BaseHtmlView
                     if (!$isEligibleEvent) {
                         throw new \RuntimeException('Choose an upcoming public event for the exchange.');
                     }
-                    $this->mapData = $client->getEventSeatMap($this->targetEventId);
+                    $this->mapData = $client->filterMapTicketTypes(
+                        $client->getEventSeatMap($this->targetEventId),
+                        (array) ($this->sourceTicket['ticket_channels'] ?? array('single', 'package'))
+                    );
                 }
             } catch (\Throwable $e) {
                 $app->enqueueMessage('Unable to prepare this exchange: ' . $e->getMessage(), 'error');

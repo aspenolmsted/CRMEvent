@@ -40,5 +40,7 @@ $mod_strings = [
     'LBL_SALES_START_DATE' => 'Sales Start Date',
     'LBL_SALES_END_DATE' => 'Sales End Date',
     'LBL_STATUS' => 'Status',
+    'LBL_AVAILABLE_SINGLE' => 'Include in Single Tickets',
+    'LBL_AVAILABLE_PACKAGE' => 'Include in Packages',
     'LBL_REGISTRATIONS_SUBPANEL_TITLE' => 'Registrations',
 ];

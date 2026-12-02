@@ -210,7 +210,7 @@ class SuiteCrmClient
         }
 
         $rows = $this->getEntryList('ev_Registrations', "ev_registrations.id = '{$id}'", array(
-            'id', 'name', 'event_id', 'contact_id', 'purchased_by_contact_id', 'ticket_type_id', 'registration_status',
+            'id', 'name', 'event_id', 'contact_id', 'purchased_by_contact_id', 'package_subscription_id', 'ticket_type_id', 'registration_status',
             'quantity', 'amount_paid', 'donation_amount', 'transaction_id', 'checkin_token',
             'checked_in_at', 'selected_seat_ids', 'selected_ticket_type_map',
             'selected_ticket_price_map', 'assigned_seats_summary', 'ticket_action_data',
@@ -243,7 +243,7 @@ class SuiteCrmClient
             );
         }
         $registrationFields = array(
-            'id', 'name', 'event_id', 'contact_id', 'purchased_by_contact_id', 'ticket_type_id', 'registration_status',
+            'id', 'name', 'event_id', 'contact_id', 'purchased_by_contact_id', 'package_subscription_id', 'ticket_type_id', 'registration_status',
             'quantity', 'amount_paid', 'donation_amount', 'transaction_id', 'checkin_token',
             'checked_in_at', 'selected_seat_ids', 'selected_ticket_type_map',
             'selected_ticket_price_map', 'assigned_seats_summary', 'ticket_action_history',
@@ -455,6 +455,576 @@ class SuiteCrmClient
         return $events;
     }
 
+    public function getPublicPackages(): array
+    {
+        $packages = $this->getEntryList(
+            'ev_Packages',
+            "ev_packages.status = 'Active'",
+            array('id', 'name', 'description', 'status', 'minimum_programs')
+        );
+
+        $result = array();
+        foreach ($packages as $package) {
+            $packageId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($package['id'] ?? ''));
+            if ($packageId === '') {
+                continue;
+            }
+
+            $events = $this->getPackageEventRows($packageId);
+            if (!empty($events)) {
+                $package['events'] = $events;
+                $result[] = $package;
+            }
+        }
+
+        return $result;
+    }
+
+    public function getPublicPackage(string $packageId, bool $allowInactive = false): array
+    {
+        $id = preg_replace('/[^a-zA-Z0-9\-]/', '', $packageId);
+        if ($id === '') {
+            throw new \RuntimeException('Invalid package ID.');
+        }
+
+        $statusFilter = $allowInactive ? '' : " AND ev_packages.status = 'Active'";
+        $rows = $this->getEntryList(
+            'ev_Packages',
+            "ev_packages.id = '{$id}'{$statusFilter}",
+            array('id', 'name', 'description', 'status', 'minimum_programs')
+        );
+        if (empty($rows)) {
+            throw new \RuntimeException('This package is not available.');
+        }
+
+        $package = $rows[0];
+        $package['minimum_programs'] = max(0, (int) ($package['minimum_programs'] ?? 0));
+        $eventRows = $this->getPackageEventRows($id);
+        if (empty($eventRows)) {
+            throw new \RuntimeException('This package does not have any events configured.');
+        }
+
+        $eventMaps = array();
+        foreach ($eventRows as $eventRow) {
+            $eventId = (string) ($eventRow['event_id'] ?? '');
+            if ($eventId === '') {
+                continue;
+            }
+
+            try {
+                $map = $this->filterMapTicketTypes($this->getEventSeatMap($eventId), array('package'));
+            } catch (\RuntimeException $e) {
+                if (empty($eventRow['required']) && $e->getMessage() === 'Event is not open for public registration.') {
+                    continue;
+                }
+                if (!empty($eventRow['required'])) {
+                    throw new \RuntimeException(
+                        'A required event in this package is not available for public registration.',
+                        0,
+                        $e
+                    );
+                }
+                throw $e;
+            }
+
+            $eventRow['event'] = $map['event'] ?? array();
+            $eventRow['event_name'] = (string) ($eventRow['event_name'] ?? '') ?: (string) ($eventRow['event']['name'] ?? 'Event');
+            $eventRow['venue_name'] = (string) ($map['venue_name'] ?? '');
+            $eventRow['layout'] = $map['layout'] ?? array();
+            $eventRow['seats'] = $map['seats'] ?? array();
+            $eventRow['ticket_types'] = $map['ticket_types'] ?? array();
+            $eventRow['program_id'] = (string) ($eventRow['event']['program_id_c'] ?? '');
+            $eventRow['program_name'] = (string) ($eventRow['event']['program_name_c'] ?? '');
+            $eventRow['general_admission'] = trim((string) ($eventRow['event']['venue_id_c'] ?? '')) === ''
+                || empty($eventRow['seats']);
+            $eventMaps[] = $eventRow;
+        }
+
+        $requiredIds = array();
+        foreach ($eventMaps as $eventMap) {
+            if (!empty($eventMap['required'])) {
+                $requiredIds[] = (string) $eventMap['event_id'];
+            }
+        }
+        if (empty($requiredIds)) {
+            throw new \RuntimeException('This package must contain at least one available required event.');
+        }
+
+        if ($package['minimum_programs'] > 0) {
+            $availableProgramIds = array();
+            $requiredProgramIds = array();
+            foreach ($eventMaps as $eventMap) {
+                $programId = (string) ($eventMap['program_id'] ?? '');
+                if ($programId !== '') {
+                    $availableProgramIds[$programId] = true;
+                    if (!empty($eventMap['required'])) {
+                        $requiredProgramIds[$programId] = true;
+                    }
+                }
+            }
+            if (count($availableProgramIds) < $package['minimum_programs']) {
+                throw new \RuntimeException(
+                    'This package requires more distinct programs than are currently available.'
+                );
+            }
+            $requiredEventCount = count($requiredIds);
+            if ($requiredEventCount > count($requiredProgramIds)) {
+                throw new \RuntimeException(
+                    'This package has required events from the same program and cannot be purchased under its program rule.'
+                );
+            }
+        }
+
+        $mapEvents = array_values(array_filter($eventMaps, static function (array $eventMap): bool {
+            return empty($eventMap['general_admission']);
+        }));
+        $sameVenue = count($mapEvents) > 1;
+        $firstVenueId = (string) ($mapEvents[0]['event']['venue_id_c'] ?? '');
+        $firstLayout = json_encode($mapEvents[0]['layout'] ?? array());
+        foreach ($mapEvents as $eventMap) {
+            if ((string) ($eventMap['event']['venue_id_c'] ?? '') !== $firstVenueId
+                || json_encode($eventMap['layout'] ?? array()) !== $firstLayout) {
+                $sameVenue = false;
+                break;
+            }
+        }
+
+        $package['events'] = $eventMaps;
+        $package['overlay_eligible'] = $sameVenue && $firstVenueId !== '';
+
+        return $package;
+    }
+
+    public function getOwnedPackageSubscription(string $subscriptionId, string $email): array
+    {
+        $id = preg_replace('/[^a-zA-Z0-9\-]/', '', $subscriptionId);
+        $contacts = $this->getContactsByEmail($email);
+        $contactIds = array_values(array_unique(array_filter(array_map(
+            static function (array $contact): string {
+                return preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($contact['id'] ?? ''));
+            },
+            $contacts
+        ))));
+        if ($id === '' || empty($contactIds)) {
+            throw new \RuntimeException('This package subscription does not belong to your Joomla account.');
+        }
+
+        $contactList = "'" . implode("','", $contactIds) . "'";
+        $subscriptions = $this->getEntryList(
+            'ev_PackageSubscriptions',
+            "ev_package_subscriptions.id = '{$id}' AND ev_package_subscriptions.contact_id IN ({$contactList})",
+            array('id', 'name', 'package_id', 'subscription_status', 'selected_event_ids', 'quantity')
+        );
+        if (empty($subscriptions)) {
+            throw new \RuntimeException('This package subscription does not belong to your Joomla account.');
+        }
+        $subscription = $subscriptions[0];
+        if ((string) ($subscription['subscription_status'] ?? '') !== 'Confirmed') {
+            throw new \RuntimeException('This package subscription is not active.');
+        }
+
+        $package = $this->getPublicPackage((string) $subscription['package_id'], true);
+        $selectedEventIds = $this->decodeJsonArray((string) ($subscription['selected_event_ids'] ?? '[]'));
+        $selectedEventIds = array_values(array_map('strval', $selectedEventIds));
+        $registrations = $this->getEntryList(
+            'ev_Registrations',
+            "ev_registrations.package_subscription_id = '{$id}'",
+            array('id', 'event_id', 'registration_status', 'selected_seat_ids')
+        );
+        $seatIdsByEvent = array();
+        foreach ($registrations as $registration) {
+            $eventId = (string) ($registration['event_id'] ?? '');
+            if ($eventId !== '' && !in_array((string) ($registration['registration_status'] ?? ''), array('Cancelled', 'Failed'), true)) {
+                $seatIdsByEvent[$eventId] = array_values(array_unique(array_merge(
+                    $seatIdsByEvent[$eventId] ?? array(),
+                    $this->decodeJsonArray((string) ($registration['selected_seat_ids'] ?? '[]'))
+                )));
+            }
+        }
+
+        $package['events'] = array_values(array_filter(
+            $package['events'],
+            static function (array $event) use ($selectedEventIds): bool {
+                return in_array((string) ($event['event_id'] ?? ''), $selectedEventIds, true);
+            }
+        ));
+        if (empty($package['events'])) {
+            throw new \RuntimeException('This package subscription has no active event registrations.');
+        }
+        foreach ($package['events'] as &$event) {
+            $event['selected_seat_ids'] = $seatIdsByEvent[(string) $event['event_id']] ?? array();
+            $event['required'] = true;
+        }
+        unset($event);
+
+        $firstMapEvent = null;
+        foreach ($package['events'] as $event) {
+            if (empty($event['general_admission'])) {
+                $firstMapEvent = $event;
+                break;
+            }
+        }
+        $firstVenueId = (string) ($firstMapEvent['event']['venue_id_c'] ?? '');
+        $firstLayout = json_encode($firstMapEvent['layout'] ?? array());
+        $package['overlay_eligible'] = $firstVenueId !== '';
+        foreach ($package['events'] as $event) {
+            if (!empty($event['general_admission'])) {
+                continue;
+            }
+            if ((string) ($event['event']['venue_id_c'] ?? '') !== $firstVenueId
+                || json_encode($event['layout'] ?? array()) !== $firstLayout) {
+                $package['overlay_eligible'] = false;
+                break;
+            }
+        }
+        $package['subscriber_view'] = true;
+        $package['subscription'] = $subscription;
+
+        return $package;
+    }
+
+    private function getPackageEventRows(string $packageId): array
+    {
+        $id = preg_replace('/[^a-zA-Z0-9\-]/', '', $packageId);
+        if ($id === '') {
+            return array();
+        }
+
+        $rows = $this->getEntryList(
+            'ev_PackageEvents',
+            "ev_package_events.package_id = '{$id}'",
+            array('id', 'package_id', 'event_id', 'event_name', 'required')
+        );
+
+        $events = array();
+        $seenEventIds = array();
+        foreach ($rows as $row) {
+            $eventId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($row['event_id'] ?? ''));
+            if ($eventId === '') {
+                continue;
+            }
+            if (isset($seenEventIds[$eventId])) {
+                throw new \RuntimeException('This package contains the same event more than once.');
+            }
+            $seenEventIds[$eventId] = true;
+            $row['event_id'] = $eventId;
+            $row['required'] = in_array(strtolower((string) ($row['required'] ?? '0')), array('1', 'true', 'yes'), true);
+            $events[] = $row;
+        }
+
+        return $events;
+    }
+
+    /**
+     * Creates a package subscription and one standard registration per selected event.
+     */
+    public function createPendingPackageSubscription(array $payload): array
+    {
+        $packageId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($payload['package_id'] ?? ''));
+        $selectedSeatsByEvent = $payload['selected_seats_by_event'] ?? array();
+        $ticketTypesByEvent = $payload['ticket_types_by_event'] ?? array();
+        if ($packageId === '' || !is_array($selectedSeatsByEvent) || !is_array($ticketTypesByEvent)) {
+            throw new \RuntimeException('Invalid package checkout details.');
+        }
+
+        $package = $this->getPublicPackage($packageId);
+        $availableEvents = array();
+        foreach ($package['events'] as $event) {
+            $availableEvents[(string) $event['event_id']] = $event;
+        }
+
+        $gaQuantities = array();
+        foreach ((is_array($payload['ga_quantities_by_event'] ?? null) ? $payload['ga_quantities_by_event'] : array()) as $rawEventId => $qty) {
+            $gaQuantities[preg_replace('/[^a-zA-Z0-9\-]/', '', (string) $rawEventId)] = max(0, (int) $qty);
+        }
+
+        $selectedEventIds = array();
+        $seatCount = null;
+        $counts = array();
+        foreach ($selectedSeatsByEvent as $rawEventId => $seatIds) {
+            $eventId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) $rawEventId);
+            if ($eventId === '' || !isset($availableEvents[$eventId]) || !is_array($seatIds)) {
+                throw new \RuntimeException('The package selection contains an event that is not available.');
+            }
+            if (!empty($availableEvents[$eventId]['general_admission'])) {
+                continue;
+            }
+            $counts[$eventId] = count($seatIds);
+        }
+        foreach ($gaQuantities as $eventId => $qty) {
+            if ($qty === 0) {
+                continue;
+            }
+            if ($eventId === '' || empty($availableEvents[$eventId]['general_admission'])) {
+                throw new \RuntimeException('The package selection contains an event that is not available.');
+            }
+            $counts[$eventId] = $qty;
+        }
+        foreach ($counts as $eventId => $count) {
+            if ($count === 0) {
+                continue;
+            }
+            if ($seatCount !== null && $count !== $seatCount) {
+                throw new \RuntimeException('Choose the same number of seats for each selected package event.');
+            }
+            $seatCount = $count;
+            $selectedEventIds[] = $eventId;
+        }
+
+        foreach ($availableEvents as $eventId => $event) {
+            if (!empty($event['required']) && !in_array($eventId, $selectedEventIds, true)) {
+                throw new \RuntimeException('Select seats for every required event in this package.');
+            }
+        }
+        if (empty($selectedEventIds) || $seatCount === null) {
+            throw new \RuntimeException('Select seats for at least one package event.');
+        }
+
+        $minimumPrograms = max(0, (int) ($package['minimum_programs'] ?? 0));
+        if ($minimumPrograms > 0) {
+            $selectedProgramIds = array();
+            foreach ($selectedEventIds as $eventId) {
+                $programId = trim((string) ($availableEvents[$eventId]['program_id'] ?? ''));
+                $programName = trim((string) ($availableEvents[$eventId]['program_name'] ?? ''));
+                if ($programId === '') {
+                    throw new \RuntimeException(
+                        'Every selected event must belong to a program for this package.'
+                    );
+                }
+                if (isset($selectedProgramIds[$programId])) {
+                    throw new \RuntimeException(
+                        'Choose only one event from each program. '
+                        . ($programName !== '' ? $programName : 'This program') . ' is selected more than once.'
+                    );
+                }
+                $selectedProgramIds[$programId] = true;
+            }
+            if (count($selectedProgramIds) < $minimumPrograms) {
+                throw new \RuntimeException(
+                    'Choose events from at least ' . $minimumPrograms . ' distinct programs.'
+                );
+            }
+        }
+
+        $firstName = trim((string) ($payload['first_name'] ?? ''));
+        $lastName = trim((string) ($payload['last_name'] ?? ''));
+        $email = trim((string) ($payload['email'] ?? ''));
+        $phone = trim((string) ($payload['phone'] ?? ''));
+        $badgeName = trim((string) ($payload['badge_name'] ?? ($firstName . ' ' . $lastName)));
+        if ($firstName === '' || $lastName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new \RuntimeException('Enter a valid name and email address.');
+        }
+
+        $contactId = $this->findOrCreateContact($firstName, $lastName, $email, $phone);
+        $session = $this->login();
+        $gatewayDriver = (string) $this->params->get('payment_gateway', 'none');
+        $subscriptionStatus = 'Pending';
+        $subscriptionRes = $this->call('set_entry', array(
+            'session' => $session,
+            'module_name' => 'ev_PackageSubscriptions',
+            'name_value_list' => array(
+                array('name' => 'name', 'value' => $package['name'] . ' - ' . $firstName . ' ' . $lastName),
+                array('name' => 'package_id', 'value' => $packageId),
+                array('name' => 'contact_id', 'value' => $contactId),
+                array('name' => 'subscription_status', 'value' => $subscriptionStatus),
+                array('name' => 'quantity', 'value' => $seatCount),
+                array('name' => 'amount_paid', 'value' => 0),
+                array('name' => 'payment_gateway', 'value' => $gatewayDriver),
+                array('name' => 'selected_event_ids', 'value' => json_encode($selectedEventIds)),
+            ),
+        ));
+        if (empty($subscriptionRes['id'])) {
+            throw new \RuntimeException('Failed to create package subscription in SuiteCRM.');
+        }
+
+        $subscriptionId = (string) $subscriptionRes['id'];
+        $registrations = array();
+        $totalAmount = 0.0;
+        try {
+            foreach ($selectedEventIds as $eventId) {
+                $registration = $this->createPendingRegistration(array(
+                    'event_id' => $eventId,
+                    'general_admission' => !empty($availableEvents[$eventId]['general_admission']),
+                    'ga_quantity' => $gaQuantities[$eventId] ?? 0,
+                    'seat_ids' => $selectedSeatsByEvent[$eventId] ?? array(),
+                    'ticket_type_ids_by_seat_type' => $ticketTypesByEvent[$eventId] ?? array(),
+                    'first_name' => $firstName,
+                    'last_name' => $lastName,
+                    'email' => $email,
+                    'phone' => $phone,
+                    'badge_name' => $badgeName,
+                    'package_subscription_id' => $subscriptionId,
+                ));
+                $registrations[] = $registration;
+                $totalAmount += (float) $registration['total_amount'];
+            }
+        } catch (\Throwable $e) {
+            $cleanupErrors = array();
+            foreach ($registrations as $registration) {
+                try {
+                    $this->cancelFailedRegistration((string) $registration['registration_id'], 'Package checkout could not create every event registration.');
+                } catch (\Throwable $cleanupError) {
+                    $cleanupErrors[] = $cleanupError->getMessage();
+                }
+            }
+            try {
+                $this->setPackageSubscriptionStatus($subscriptionId, 'Cancelled', 0);
+            } catch (\Throwable $cleanupError) {
+                $cleanupErrors[] = $cleanupError->getMessage();
+            }
+            if (!empty($cleanupErrors)) {
+                throw new \RuntimeException(
+                    'Package registration failed and cleanup was incomplete: ' . implode('; ', $cleanupErrors),
+                    0,
+                    $e
+                );
+            }
+            throw $e;
+        }
+
+        $totalAmount = round($totalAmount, 2);
+        $requiresCharge = $gatewayDriver !== 'none' && $totalAmount > 0;
+        if (!$requiresCharge) {
+            try {
+                $this->setPackageSubscriptionStatus($subscriptionId, 'Confirmed', $totalAmount);
+            } catch (\Throwable $e) {
+                $cleanupErrors = array();
+                foreach ($registrations as $registration) {
+                    try {
+                        $this->cancelFailedRegistration(
+                            (string) $registration['registration_id'],
+                            'Package subscription confirmation failed.'
+                        );
+                    } catch (\Throwable $cleanupError) {
+                        $cleanupErrors[] = $cleanupError->getMessage();
+                    }
+                }
+                try {
+                    $this->setPackageSubscriptionStatus($subscriptionId, 'Cancelled', 0);
+                } catch (\Throwable $cleanupError) {
+                    $cleanupErrors[] = $cleanupError->getMessage();
+                }
+                if (!empty($cleanupErrors)) {
+                    throw new \RuntimeException(
+                        'Package confirmation failed and cleanup was incomplete: ' . implode('; ', $cleanupErrors),
+                        0,
+                        $e
+                    );
+                }
+                throw $e;
+            }
+        }
+
+        return array(
+            'subscription_id' => $subscriptionId,
+            'package_id' => $packageId,
+            'package_name' => (string) $package['name'],
+            'registrations' => $registrations,
+            'registration_ids' => array_map(static function (array $registration): string {
+                return (string) $registration['registration_id'];
+            }, $registrations),
+            'total_amount' => $totalAmount,
+            'requires_charge' => $requiresCharge,
+            'payment_gateway' => $gatewayDriver,
+            'status' => $requiresCharge ? 'Pending' : 'Confirmed',
+        );
+    }
+
+    private function setPackageSubscriptionStatus(string $subscriptionId, string $status, float $amountPaid, string $transactionRef = ''): void
+    {
+        $fields = array(
+            array('name' => 'id', 'value' => $subscriptionId),
+            array('name' => 'subscription_status', 'value' => $status),
+            array('name' => 'amount_paid', 'value' => round($amountPaid, 2)),
+        );
+        if ($transactionRef !== '') {
+            $fields[] = array('name' => 'transaction_id', 'value' => $transactionRef);
+        }
+
+        $this->call('set_entry', array(
+            'session' => $this->login(),
+            'module_name' => 'ev_PackageSubscriptions',
+            'name_value_list' => $fields,
+        ));
+    }
+
+    public function finalizePackageSubscription(array $registrationIds, string $subscriptionId, float $amountPaid, string $transactionRef = ''): void
+    {
+        foreach ($registrationIds as $registrationId) {
+            $this->finalizeRegistrationPayment((string) $registrationId, $this->getRegistrationPendingAmount((string) $registrationId), $transactionRef);
+        }
+        $this->setPackageSubscriptionStatus($subscriptionId, 'Confirmed', $amountPaid, $transactionRef);
+    }
+
+    private function getRegistrationPendingAmount(string $registrationId): float
+    {
+        $registration = $this->getRegistration($registrationId);
+        if (!$registration) {
+            throw new \RuntimeException('A package event registration could not be found.');
+        }
+
+        $priceMap = $this->decodeJsonArray((string) ($registration['selected_ticket_price_map'] ?? '{}'));
+        return round(array_sum(array_map('floatval', $priceMap)), 2);
+    }
+
+    public function cancelPackageSubscription(array $registrationIds, string $subscriptionId, string $reason): void
+    {
+        foreach ($registrationIds as $registrationId) {
+            $this->cancelFailedRegistration((string) $registrationId, $reason);
+        }
+        $this->setPackageSubscriptionStatus($subscriptionId, 'Cancelled', 0);
+    }
+
+    public function getPackageSubscriptionPaymentData(string $subscriptionId): array
+    {
+        $id = preg_replace('/[^a-zA-Z0-9\-]/', '', $subscriptionId);
+        if ($id === '') {
+            throw new \RuntimeException('Invalid package subscription ID.');
+        }
+
+        $subscriptions = $this->getEntryList(
+            'ev_PackageSubscriptions',
+            "ev_package_subscriptions.id = '{$id}'",
+            array('id', 'name', 'package_id', 'subscription_status', 'contact_id')
+        );
+        if (empty($subscriptions)) {
+            throw new \RuntimeException('The package subscription could not be found.');
+        }
+        if ((string) ($subscriptions[0]['subscription_status'] ?? '') !== 'Pending') {
+            throw new \RuntimeException('This package checkout is no longer pending payment.');
+        }
+
+        $registrations = $this->getEntryList(
+            'ev_Registrations',
+            "ev_registrations.package_subscription_id = '{$id}'",
+            array('id', 'name', 'event_id', 'selected_ticket_price_map')
+        );
+        if (empty($registrations)) {
+            throw new \RuntimeException('The package has no event registrations to pay for.');
+        }
+
+        $packages = $this->getEntryList(
+            'ev_Packages',
+            "ev_packages.id = '" . preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($subscriptions[0]['package_id'] ?? '')) . "'",
+            array('id', 'name')
+        );
+        $registrationIds = array();
+        $totalAmount = 0.0;
+        foreach ($registrations as $registration) {
+            $registrationIds[] = (string) $registration['id'];
+            $priceMap = $this->decodeJsonArray((string) ($registration['selected_ticket_price_map'] ?? '{}'));
+            $totalAmount += array_sum(array_map('floatval', $priceMap));
+        }
+
+        return array(
+            'subscription_id' => $id,
+            'subscription' => $subscriptions[0],
+            'package_name' => (string) ($packages[0]['name'] ?? 'Event package'),
+            'registration_ids' => $registrationIds,
+            'total_amount' => round($totalAmount, 2),
+        );
+    }
+
     public function getEventSeatMap(string $eventId): array
     {
         $cleanId = preg_replace('/[^a-zA-Z0-9\-]/', '', $eventId);
@@ -479,7 +1049,57 @@ class SuiteCrmClient
 
     public function getEventSeatMapData(string $eventId): array
     {
-        return $this->getEventSeatMap($eventId);
+        return $this->filterMapTicketTypes($this->getEventSeatMap($eventId), array('single'));
+    }
+
+    /**
+     * Keeps only ticket types enabled for at least one of the given channels ('single', 'package').
+     */
+    public function filterMapTicketTypes(array $mapData, array $channels): array
+    {
+        $mapData['ticket_types'] = array_values(array_filter(
+            is_array($mapData['ticket_types'] ?? null) ? $mapData['ticket_types'] : array(),
+            static function (array $type) use ($channels): bool {
+                foreach ($channels as $channel) {
+                    $flag = $channel === 'package' ? ($type['available_package'] ?? 1) : ($type['available_single'] ?? 1);
+                    if ((string) $flag !== '0') {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        ));
+
+        return $mapData;
+    }
+
+    /**
+     * Channels a ticket's current ticket type is sold through; exchanges stay within them.
+     */
+    private function getTicketChannels(array $registration, string $seatId): array
+    {
+        $typeMap = $this->decodeJsonArray((string) ($registration['selected_ticket_type_map'] ?? '{}'));
+        $typeId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($typeMap[$seatId] ?? ($registration['ticket_type_id'] ?? '')));
+        if ($typeId === '') {
+            return array('single', 'package');
+        }
+        $rows = $this->getEntryList(
+            'ev_TicketTypes',
+            "ev_ticket_types.id = '{$typeId}'",
+            array('id', 'available_single', 'available_package')
+        );
+        if (empty($rows)) {
+            return array('single', 'package');
+        }
+        $channels = array();
+        if ((string) ($rows[0]['available_single'] ?? '1') !== '0') {
+            $channels[] = 'single';
+        }
+        if ((string) ($rows[0]['available_package'] ?? '1') !== '0') {
+            $channels[] = 'package';
+        }
+
+        return $channels ?: array('single', 'package');
     }
 
     public function findOrCreateContact(string $firstName, string $lastName, string $email, string $phone = ''): string
@@ -521,11 +1141,35 @@ class SuiteCrmClient
             ? $payload['ticket_type_ids_by_seat_type']
             : array();
 
-        if ($eventId === '' || empty($seatIds)) {
+        $isGeneralAdmission = !empty($payload['general_admission']);
+        $gaQuantity = max(0, (int) ($payload['ga_quantity'] ?? 0));
+        if ($eventId === '' || (!$isGeneralAdmission && empty($seatIds)) || ($isGeneralAdmission && $gaQuantity < 1)) {
             throw new \RuntimeException('Please select at least one seat.');
         }
 
         $mapData = $this->getEventSeatMap($eventId);
+        $isPackageSale = trim((string) ($payload['package_subscription_id'] ?? '')) !== '';
+        $mapData = $this->filterMapTicketTypes($mapData, array($isPackageSale ? 'package' : 'single'));
+        if ($isGeneralAdmission) {
+            $eventInfo = $mapData['event'] ?? array();
+            $capacity = (int) ($eventInfo['capacity_c'] ?? 0);
+            if ($capacity > 0 && $gaQuantity > (int) ($eventInfo['seats_remaining_c'] ?? 0)) {
+                throw new \RuntimeException('Not enough general admission tickets remain for ' . (string) ($eventInfo['name'] ?? 'this event') . '.');
+            }
+            $seatIds = array();
+            for ($i = 1; $i <= $gaQuantity; $i++) {
+                $seatIds[] = 'GA-' . $i;
+            }
+            $mapData['seats'] = array();
+            foreach ($seatIds as $gaId) {
+                $mapData['seats'][] = array(
+                    'id' => $gaId,
+                    'name' => 'General Admission',
+                    'seat_status' => 'Available',
+                    'seat_type' => 'Standard',
+                );
+            }
+        }
         $seatsById = array();
         foreach (($mapData['seats'] ?? array()) as $s) {
             if (!empty($s['id'])) {
@@ -603,26 +1247,36 @@ class SuiteCrmClient
             : (string) $this->params->get('default_registration_status', 'Confirmed');
 
         $eventName = $mapData['event']['name'] ?? 'Event';
-        $regName = $eventName . ' - ' . $firstName . ' ' . $lastName . ' (' . implode(', ', $selectedLabels) . ')';
+        $regName = $eventName . ' - ' . $firstName . ' ' . $lastName . ' (' . ($isGeneralAdmission ? 'GA x ' . $quantity : implode(', ', $selectedLabels)) . ')';
+
+        $registrationFields = array(
+            array('name' => 'name', 'value' => $regName),
+            array('name' => 'event_id', 'value' => $eventId),
+            array('name' => 'contact_id', 'value' => $contactId),
+            array('name' => 'ticket_type_id', 'value' => $registrationTicketTypeId),
+            array('name' => 'quantity', 'value' => $quantity),
+            array('name' => 'amount_paid', 'value' => $requiresCharge ? 0 : $totalAmount),
+            array('name' => 'registration_status', 'value' => $initialStatus),
+            array('name' => 'badge_name', 'value' => $badgeName),
+            array('name' => 'selected_seat_ids', 'value' => json_encode($isGeneralAdmission ? array() : $cleanSeatIds)),
+            array('name' => 'selected_ticket_type_map', 'value' => json_encode($selectedTicketTypeMap)),
+            array('name' => 'selected_ticket_price_map', 'value' => json_encode($selectedTicketPriceMap)),
+            array('name' => 'assigned_seats_summary', 'value' => $isGeneralAdmission ? 'General Admission x ' . $quantity : implode(', ', $selectedLabels)),
+            array('name' => 'payment_gateway', 'value' => $gatewayDriver),
+        );
+        $packageSubscriptionId = preg_replace(
+            '/[^a-zA-Z0-9\-]/',
+            '',
+            (string) ($payload['package_subscription_id'] ?? '')
+        );
+        if ($packageSubscriptionId !== '') {
+            $registrationFields[] = array('name' => 'package_subscription_id', 'value' => $packageSubscriptionId);
+        }
 
         $res = $this->call('set_entry', array(
             'session'         => $session,
             'module_name'     => 'ev_Registrations',
-            'name_value_list' => array(
-                array('name' => 'name', 'value' => $regName),
-                array('name' => 'event_id', 'value' => $eventId),
-                array('name' => 'contact_id', 'value' => $contactId),
-                array('name' => 'ticket_type_id', 'value' => $registrationTicketTypeId),
-                array('name' => 'quantity', 'value' => $quantity),
-                array('name' => 'amount_paid', 'value' => $requiresCharge ? 0 : $totalAmount),
-                array('name' => 'registration_status', 'value' => $initialStatus),
-                array('name' => 'badge_name', 'value' => $badgeName),
-                array('name' => 'selected_seat_ids', 'value' => json_encode($cleanSeatIds)),
-                array('name' => 'selected_ticket_type_map', 'value' => json_encode($selectedTicketTypeMap)),
-                array('name' => 'selected_ticket_price_map', 'value' => json_encode($selectedTicketPriceMap)),
-                array('name' => 'assigned_seats_summary', 'value' => implode(', ', $selectedLabels)),
-                array('name' => 'payment_gateway', 'value' => $gatewayDriver),
-            ),
+            'name_value_list' => $registrationFields,
         ));
 
         if (empty($res['id'])) {
@@ -719,6 +1373,7 @@ class SuiteCrmClient
             'seat_id' => $ticket['seat_id'],
             'seat_name' => (string) ($seatRows[0]['name'] ?? $ticket['seat_id']),
             'price' => $ticket['price'],
+            'ticket_channels' => $this->getTicketChannels($registration, $ticket['seat_id']),
         );
     }
 
@@ -907,7 +1562,10 @@ class SuiteCrmClient
             throw new \RuntimeException('Choose a different event for the exchange.');
         }
 
-        $mapData = $this->getEventSeatMap($targetEventId);
+        $mapData = $this->filterMapTicketTypes(
+            $this->getEventSeatMap($targetEventId),
+            $this->getTicketChannels($source, (string) $sourceTicket['seat_id'])
+        );
         $this->ensureFutureEventIsUpcoming($mapData['event'] ?? array());
         $targetSeats = array();
         foreach (($mapData['seats'] ?? array()) as $targetSeat) {
@@ -957,33 +1615,43 @@ class SuiteCrmClient
             'amount_accounted' => $amountAccounted,
         );
 
+        $replacementFields = array(
+            array('name' => 'name', 'value' => $eventName . ' - Ticket exchange'),
+            array('name' => 'event_id', 'value' => $targetEventId),
+            array('name' => 'contact_id', 'value' => $contactId),
+            array('name' => 'purchased_by_contact_id', 'value' => (string) ($source['purchased_by_contact_id'] ?? '')),
+            array('name' => 'ticket_type_id', 'value' => $targetTicketTypeId),
+            array('name' => 'quantity', 'value' => 1),
+            array('name' => 'amount_paid', 'value' => $chargeAmount > 0 ? 0 : $amountAccounted),
+            array('name' => 'donation_amount', 'value' => 0),
+            array('name' => 'registration_status', 'value' => $chargeAmount > 0 ? 'Pending' : 'Confirmed'),
+            array('name' => 'selected_seat_ids', 'value' => json_encode(array($targetSeatId))),
+            array('name' => 'selected_ticket_type_map', 'value' => json_encode(array($targetSeatId => $targetTicketTypeId))),
+            array('name' => 'selected_ticket_price_map', 'value' => json_encode(array($targetSeatId => $newPrice))),
+            array('name' => 'assigned_seats_summary', 'value' => (string) ($seat['name'] ?? '')),
+            array('name' => 'payment_gateway', 'value' => $gatewayDriver),
+            array('name' => 'ticket_action_data', 'value' => json_encode($actionData, JSON_UNESCAPED_SLASHES)),
+            array('name' => 'ticket_action_history', 'value' => json_encode(array(array(
+                'type' => 'exchange-created',
+                'date' => gmdate('c'),
+                'source_registration_id' => (string) $source['id'],
+                'source_seat_id' => (string) $sourceTicket['seat_id'],
+                'donation_amount' => $donationAmount,
+            )), JSON_UNESCAPED_SLASHES)),
+        );
+        $packageSubscriptionId = preg_replace(
+            '/[^a-zA-Z0-9\-]/',
+            '',
+            (string) ($source['package_subscription_id'] ?? '')
+        );
+        if ($packageSubscriptionId !== '') {
+            $replacementFields[] = array('name' => 'package_subscription_id', 'value' => $packageSubscriptionId);
+        }
+
         $registration = $this->call('set_entry', array(
             'session' => $this->login(),
             'module_name' => 'ev_Registrations',
-            'name_value_list' => array(
-                array('name' => 'name', 'value' => $eventName . ' - Ticket exchange'),
-                array('name' => 'event_id', 'value' => $targetEventId),
-                array('name' => 'contact_id', 'value' => $contactId),
-                array('name' => 'purchased_by_contact_id', 'value' => (string) ($source['purchased_by_contact_id'] ?? '')),
-                array('name' => 'ticket_type_id', 'value' => $targetTicketTypeId),
-                array('name' => 'quantity', 'value' => 1),
-                array('name' => 'amount_paid', 'value' => $chargeAmount > 0 ? 0 : $amountAccounted),
-                array('name' => 'donation_amount', 'value' => 0),
-                array('name' => 'registration_status', 'value' => $chargeAmount > 0 ? 'Pending' : 'Confirmed'),
-                array('name' => 'selected_seat_ids', 'value' => json_encode(array($targetSeatId))),
-                array('name' => 'selected_ticket_type_map', 'value' => json_encode(array($targetSeatId => $targetTicketTypeId))),
-                array('name' => 'selected_ticket_price_map', 'value' => json_encode(array($targetSeatId => $newPrice))),
-                array('name' => 'assigned_seats_summary', 'value' => (string) ($seat['name'] ?? '')),
-                array('name' => 'payment_gateway', 'value' => $gatewayDriver),
-                array('name' => 'ticket_action_data', 'value' => json_encode($actionData, JSON_UNESCAPED_SLASHES)),
-                array('name' => 'ticket_action_history', 'value' => json_encode(array(array(
-                    'type' => 'exchange-created',
-                    'date' => gmdate('c'),
-                    'source_registration_id' => (string) $source['id'],
-                    'source_seat_id' => (string) $sourceTicket['seat_id'],
-                    'donation_amount' => $donationAmount,
-                )), JSON_UNESCAPED_SLASHES)),
-            ),
+            'name_value_list' => $replacementFields,
         ));
 
         if (empty($registration['id'])) {

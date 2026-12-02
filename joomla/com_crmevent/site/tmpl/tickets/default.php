@@ -54,6 +54,13 @@ $currency = (string) \Joomla\CMS\Component\ComponentHelper::getParams('com_crmev
                                 <?php if (!empty($event['date_start'])) : ?>
                                     <p class="text-muted mb-2"><?php echo htmlspecialchars((string) $event['date_start'], ENT_QUOTES, 'UTF-8'); ?></p>
                                 <?php endif; ?>
+                                <?php if (!empty($registration['package_subscription_id'])) : ?>
+                                    <p class="small mb-2">
+                                        <a href="<?php echo Route::_('index.php?option=com_crmevent&view=package&subscription_id=' . urlencode((string) $registration['package_subscription_id'])); ?>">
+                                            <?php echo Text::_('COM_CRMEVENT_VIEW_PACKAGE_MAPS'); ?>
+                                        </a>
+                                    </p>
+                                <?php endif; ?>
                                 <p class="mb-2"><strong><?php echo Text::_('COM_CRMEVENT_STATUS'); ?></strong> <?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?></p>
                                 <ul class="mb-0">
                                     <?php foreach ($ticketList as $ticket) : ?>

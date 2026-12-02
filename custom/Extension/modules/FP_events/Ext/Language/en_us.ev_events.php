@@ -1,5 +1,7 @@
 <?php
 
+$mod_strings['LBL_PROGRAM_ID'] = 'Program ID';
+$mod_strings['LBL_PROGRAM'] = 'Program';
 $mod_strings['LBL_VENUE_ID'] = 'Venue ID';
 $mod_strings['LBL_VENUE_NAME'] = 'Venue / Location Map';
 $mod_strings['LBL_CAPACITY'] = 'Total Capacity';

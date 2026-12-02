@@ -1,16 +1,35 @@
 <?php
 
 $app_list_strings['moduleList']['ev_Venues'] = 'Venues';
+$app_list_strings['moduleList']['ev_Programs'] = 'Programs';
 $app_list_strings['moduleList']['ev_VenueSeats'] = 'Venue Seats';
 $app_list_strings['moduleList']['ev_EventSeats'] = 'Event Seats';
 $app_list_strings['moduleList']['ev_TicketTypes'] = 'Ticket Types';
 $app_list_strings['moduleList']['ev_Registrations'] = 'Registrations';
+$app_list_strings['moduleList']['ev_Packages'] = 'Event Packages';
+$app_list_strings['moduleList']['ev_PackageEvents'] = 'Package Events';
+$app_list_strings['moduleList']['ev_PackageSubscriptions'] = 'Package Subscriptions';
 
 $app_list_strings['moduleListSingular']['ev_Venues'] = 'Venue';
+$app_list_strings['moduleListSingular']['ev_Programs'] = 'Program';
 $app_list_strings['moduleListSingular']['ev_VenueSeats'] = 'Venue Seat';
 $app_list_strings['moduleListSingular']['ev_EventSeats'] = 'Event Seat';
 $app_list_strings['moduleListSingular']['ev_TicketTypes'] = 'Ticket Type';
 $app_list_strings['moduleListSingular']['ev_Registrations'] = 'Registration';
+$app_list_strings['moduleListSingular']['ev_Packages'] = 'Event Package';
+$app_list_strings['moduleListSingular']['ev_PackageEvents'] = 'Package Event';
+$app_list_strings['moduleListSingular']['ev_PackageSubscriptions'] = 'Package Subscription';
+
+$app_list_strings['ev_package_status_dom'] = [
+    'Active' => 'Active',
+    'Inactive' => 'Inactive',
+];
+
+$app_list_strings['ev_package_subscription_status_dom'] = [
+    'Pending' => 'Pending Payment',
+    'Confirmed' => 'Confirmed',
+    'Cancelled' => 'Cancelled',
+];
 
 $app_list_strings['ev_ticket_status_dom'] = [
     'Active' => 'Active',

@@ -20,11 +20,12 @@ function openTicketTypePopupForEvent() {
         alert('Please select an Event first.');
         return;
     }
+    var channel = (form && form.package_subscription_id && form.package_subscription_id.value) ? 'available_package' : 'available_single';
     open_popup(
         'ev_TicketTypes',
         600,
         400,
-        '&query=true&event_id_advanced=' + encodeURIComponent(eid),
+        '&query=true&event_id_advanced=' + encodeURIComponent(eid) + '&' + channel + '_advanced=1',
         true,
         false,
         {
@@ -64,6 +65,8 @@ function openTicketTypePopupForEvent() {
             ];
             if (eid) {
                 conditions.push({ name: 'event_id', op: 'equals', value: eid });
+                var channelField = (form.package_subscription_id && form.package_subscription_id.value) ? 'available_package' : 'available_single';
+                conditions.push({ name: channelField, op: 'equals', value: '1' });
                 sqs_objects['EditView_ticket_type_name'].group = 'and';
             }
             sqs_objects['EditView_ticket_type_name'].conditions = conditions;

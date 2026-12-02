@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<metadata>
+    <layout title="Event Packages">
+        <message>Displays active packages and their required and optional events.</message>
+    </layout>
+</metadata>

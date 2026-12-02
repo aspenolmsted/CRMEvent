@@ -2,11 +2,11 @@
 <extension type="component" method="upgrade">
     <name>com_crmevent</name>
     <author>Aspen Olmsted</author>
-    <creationDate>2026-11-28</creationDate>
+    <creationDate>2026-12-02</creationDate>
     <copyright>Copyright (C) 2026 Alliance.biz. All rights reserved.</copyright>
     <license>GNU General Public License version 2 or later</license>
-    <version>2.2.10</version>
-    <description>Event listings, ticket checkout, seat maps, and authenticated ticket management integrated with SuiteCRM and Omnipay.</description>
+    <version>2.2.12</version>
+    <description>Event and package listings, package subscriptions, ticket checkout, seat maps, and authenticated ticket management integrated with SuiteCRM and Omnipay.</description>
     <namespace path="src">Alliance\Component\Crmevent</namespace>
 
     <files folder="site">

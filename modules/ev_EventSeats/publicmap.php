@@ -23,12 +23,14 @@ $db = DBManagerFactory::getInstance();
 $escapedEventId = $db->quote($eventId);
 
 $eventBean = BeanFactory::newBean('FP_events');
+$programBean = BeanFactory::newBean('ev_Programs');
 $venueBean = BeanFactory::newBean('ev_Venues');
 $vsBean    = BeanFactory::newBean('ev_VenueSeats');
 $esBean    = BeanFactory::newBean('ev_EventSeats');
 $ttBean    = BeanFactory::newBean('ev_TicketTypes');
 
 $eventTable = $eventBean ? $eventBean->table_name : 'fp_events';
+$programTable = $programBean ? $programBean->table_name : 'ev_programs';
 $venueTable = $venueBean ? $venueBean->table_name : 'ev_venues';
 $vsTable    = $vsBean ? $vsBean->table_name : 'ev_venue_seats';
 $esTable    = $esBean ? $esBean->table_name : 'ev_event_seats';
@@ -55,6 +57,7 @@ if ($hasEventCstm) {
             e.date_start,
             e.date_end,
             e.description,
+            ec.program_id_c,
             ec.venue_id_c,
             ec.capacity_c,
             ec.seats_remaining_c,
@@ -72,6 +75,7 @@ if ($hasEventCstm) {
     $capColExpr = isset($eventCols['capacity_c']) ? 'e.capacity_c' : '0';
     $remColExpr = isset($eventCols['seats_remaining_c']) ? 'e.seats_remaining_c' : '0';
     $pubColExpr = isset($eventCols['is_public_c']) ? 'e.is_public_c' : "'1'";
+    $programColExpr = isset($eventCols['program_id_c']) ? 'e.program_id_c' : "''";
 
     $eventSql = "
         SELECT
@@ -80,6 +84,7 @@ if ($hasEventCstm) {
             e.date_start,
             e.date_end,
             e.description,
+            {$programColExpr} AS program_id_c,
             {$venueColExpr} AS venue_id_c,
             {$capColExpr} AS capacity_c,
             {$remColExpr} AS seats_remaining_c,
@@ -154,6 +159,22 @@ if ($venueId === '') {
 
 $eventRow['venue_id_c'] = $venueId;
 
+$eventRow['program_id_c'] = trim((string) ($eventRow['program_id_c'] ?? ''));
+$eventRow['program_name_c'] = '';
+if ($eventRow['program_id_c'] !== '') {
+    $escapedProgramId = $db->quote($eventRow['program_id_c']);
+    $programRes = $db->query(
+        "SELECT name
+         FROM `{$programTable}`
+         WHERE id = '{$escapedProgramId}'
+           AND deleted = 0
+         LIMIT 1"
+    );
+    if ($programRes && ($programRow = $db->fetchByAssoc($programRes))) {
+        $eventRow['program_name_c'] = (string) ($programRow['name'] ?? '');
+    }
+}
+
 // Load Venue name and layout_json from ev_venues
 $venueName = '';
 $layout    = array('items' => array());
@@ -219,7 +240,9 @@ $ttSql = "
         seat_type,
         quantity_available,
         quantity_sold,
-        description
+        description,
+        available_single,
+        available_package
     FROM `{$ttTable}`
     WHERE event_id = '{$escapedEventId}'
       AND status = 'Active'
@@ -233,6 +256,8 @@ if ($ttRes) {
     while ($row = $db->fetchByAssoc($ttRes)) {
         $row['price'] = (float) $row['price'];
         $row['seat_type'] = trim((string) ($row['seat_type'] ?? '')) ?: 'Standard';
+        $row['available_single'] = ($row['available_single'] ?? '1') === '0' ? 0 : 1;
+        $row['available_package'] = ($row['available_package'] ?? '1') === '0' ? 0 : 1;
         $ticketTypes[] = $row;
     }
 }

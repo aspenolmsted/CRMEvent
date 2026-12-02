@@ -11,8 +11,9 @@ $viewdefs['ev_Registrations']['DetailView'] = [
     'panels' => [
         'default' => [
             ['name', 'registration_status'],
-            ['event_name', 'ticket_type_name'],
-            ['assigned_seats_summary', 'quantity'],
+            ['package_subscription_name', 'event_name'],
+            ['ticket_type_name', 'assigned_seats_summary'],
+            ['quantity', 'amount_paid'],
             ['contact_name', 'purchased_by_contact_name'],
             ['amount_paid', 'transaction_id'],
             ['donation_amount'],

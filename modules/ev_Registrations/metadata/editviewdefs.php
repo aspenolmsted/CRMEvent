@@ -26,6 +26,7 @@ $viewdefs['ev_Registrations']['EditView'] = [
                     'customCode' => '<input type="text" name="ticket_type_name" id="ticket_type_name" class="sqsEnabled" value="{$fields.ticket_type_name.value}" autocomplete="off" /><input type="hidden" name="ticket_type_id" id="ticket_type_id" value="{$fields.ticket_type_id.value}" /><span class="id-ff multiple"><button type="button" name="btn_ticket_type_name" id="btn_ticket_type_name" title="Select" class="button firstChild" onclick="openTicketTypePopupForEvent();"><span class="suitepicon suitepicon-action-select"></span></button><button type="button" name="btn_clr_ticket_type_name" id="btn_clr_ticket_type_name" title="Clear Selection" class="button lastChild" onclick="SUGAR.clearRelateField(this.form, \'ticket_type_name\', \'ticket_type_id\');"><span class="suitepicon suitepicon-action-clear"></span></button></span>',
                 ],
             ],
+            ['package_subscription_name', 'registration_status'],
             [
                 [
                     'name' => 'assigned_seats_summary',
