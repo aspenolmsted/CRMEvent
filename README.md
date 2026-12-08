@@ -1,6 +1,6 @@
 # CRMEvent — Event Ticketing, Registration & Interactive Venue Seating for SuiteCRM & Joomla / WordPress
 
-**Version:** 2.2.12 (Joomla component) / 1.0.14 (SuiteCRM package)
+**Version:** 2.2.12 (Joomla component) / 1.0.16 (SuiteCRM package)
 **Author:** Aspen Olmsted ([alliance.biz](https://alliance.biz))  
 **Compatibility:** SuiteCRM 7.x / 8.x (SugarCRM 6.5 – 8.x CE) & Joomla 4.x / 5.x  
 
@@ -39,6 +39,8 @@ The registration schema now stores ticket prices by seat and ticket-action histo
 ### Event Packages and Subscriptions
 
 Create shared entries in **Programs**, then assign the Program field to each event. Programs let related or recurring events be grouped independently of venues and dates.
+
+On a Program's **Events** subpanel, select **Create Event Series** to create one event for each date in an inclusive date range. Each event uses the same start and end times in your SuiteCRM timezone and is named using the program name and date. The end time must be later on the same day. Set other event details, such as venue and ticket types, on the resulting events. In SuiteCRM 8, install the package with Module Loader and run **Quick Repair and Rebuild** to refresh the native subpanel action and language caches.
 
 Create a package in SuiteCRM **Event Packages**, then add event rows in its **Package Events** subpanel and mark each event required or optional. A package must have at least one required event. Set **Minimum Distinct Programs** to `0` to disable the program rule, or to a positive number to require that many different programs. When enabled, every required or optional event selected by a subscriber must have a program and only one event from each program may be selected. The rule is enforced in Joomla and in SuiteCRM staff enrollment. The Joomla **Event Packages** view lists active packages; patrons select seats for every required event and may skip optional events. They choose the same number of seats for each selected event, while seat locations can differ. The package price is the sum of the selected event ticket prices.
 

@@ -1,5 +1,7 @@
 <?php
 
+$app_strings['LBL_CREATE_EVENT_SERIES'] = 'Create Event Series';
+
 $app_list_strings['moduleList']['ev_Venues'] = 'Venues';
 $app_list_strings['moduleList']['ev_Programs'] = 'Programs';
 $app_list_strings['moduleList']['ev_VenueSeats'] = 'Venue Seats';

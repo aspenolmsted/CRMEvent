@@ -21,7 +21,7 @@ $manifest = array(
     'name' => 'CRMEvent',
     'published_date' => '2026-12-02 09:30:00',
     'type' => 'module',
-    'version' => '1.0.14',
+    'version' => '1.0.16',
     'remove_tables' => 'prompt',
 );
 
@@ -97,6 +97,10 @@ $installdefs = array(
             'to' => 'modules/ev_Programs',
         ),
         array(
+            'from' => '<basepath>/custom/include/generic/SugarWidgets/SugarWidgetSubPanelTopCreateEventSeries.php',
+            'to' => 'custom/include/generic/SugarWidgets/SugarWidgetSubPanelTopCreateEventSeries.php',
+        ),
+        array(
             'from' => '<basepath>/modules/ev_VenueSeats',
             'to' => 'modules/ev_VenueSeats',
         ),
@@ -135,6 +139,11 @@ $installdefs = array(
         array(
             'from' => '<basepath>/custom/Extension/modules/FP_events',
             'to' => 'custom/Extension/modules/FP_events',
+        ),
+        // SuiteCRM 8 core extension. The legacy cwd is public/legacy, so this lands in <suitecrm root>/extensions.
+        array(
+            'from' => '<basepath>/custom/CRMEvent_core_extension/CRMEvent',
+            'to' => '../../extensions/CRMEvent',
         ),
     ),
 
