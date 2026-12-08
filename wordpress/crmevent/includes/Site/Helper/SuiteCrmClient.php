@@ -1819,6 +1819,14 @@ class SuiteCrmClient
 
     public function cancelFailedRegistration(string $registrationId, string $reason): void
     {
+        $registration = $this->getRegistration($registrationId);
+        if (!$registration) {
+            throw new \RuntimeException('The registration could not be found.');
+        }
+        if ((string) ($registration['registration_status'] ?? '') !== 'Pending') {
+            throw new \RuntimeException('Only a pending registration can be cancelled.');
+        }
+
         $session = $this->login();
         $this->call('set_entry', array(
             'session'         => $session,

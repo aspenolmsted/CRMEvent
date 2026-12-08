@@ -38,7 +38,6 @@ class Plugin
         add_shortcode(self::SHORTCODE, array(__CLASS__, 'renderShortcode'));
         add_action('template_redirect', array(__CLASS__, 'dispatch'), 1);
         add_action('wp_enqueue_scripts', array(__CLASS__, 'registerAssets'));
-        add_action('wp_footer', array(__CLASS__, 'printFooterScripts'), 99);
         add_action('admin_notices', array(__CLASS__, 'dependencyNotice'));
     }
 
@@ -67,6 +66,10 @@ class Plugin
         wp_register_style('crmevent', CRMEVENT_URL . 'assets/css/crmevent.css', array(), CRMEVENT_VERSION);
         wp_register_script('crmevent-qrcode', CRMEVENT_URL . 'assets/js/qrcode.js', array(), CRMEVENT_VERSION, true);
         wp_register_script('crmevent-stripe', 'https://js.stripe.com/v3/', array(), null, true);
+        wp_register_script('crmevent-package', CRMEVENT_URL . 'assets/js/crmevent-package.js', array(), CRMEVENT_VERSION, true);
+        wp_register_script('crmevent-seatmap', CRMEVENT_URL . 'assets/js/crmevent-seatmap.js', array(), CRMEVENT_VERSION, true);
+        wp_register_script('crmevent-tickets', CRMEVENT_URL . 'assets/js/crmevent-tickets.js', array('crmevent-qrcode'), CRMEVENT_VERSION, true);
+        wp_register_script('crmevent-exchange', CRMEVENT_URL . 'assets/js/crmevent-exchange.js', array(), CRMEVENT_VERSION, true);
     }
 
     public static function dependencyNotice(): void
@@ -184,23 +187,6 @@ class Plugin
                 . esc_html((string) $message['text']) . '</div>';
         }
 
-        // Inline scripts are moved to the footer: content filters (wptexturize) corrupt "&&" inside them.
-        $body = preg_replace_callback('#<script\b[^>]*>.*?</script>#is', static function ($m) {
-            self::$footerScripts[] = $m[0];
-
-            return '';
-        }, $viewObject->getOutput());
-
-        return '<div class="crmevent-wrap">' . $html . $body . '</div>';
-    }
-
-    private static array $footerScripts = array();
-
-    public static function printFooterScripts(): void
-    {
-        foreach (self::$footerScripts as $script) {
-            echo $script, "\n"; // phpcs:ignore WordPress.Security.EscapeOutput
-        }
-        self::$footerScripts = array();
+        return '<div class="crmevent-wrap">' . $html . $viewObject->getOutput() . '</div>';
     }
 }

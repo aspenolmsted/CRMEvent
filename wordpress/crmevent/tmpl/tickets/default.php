@@ -77,10 +77,13 @@ $crmeventCurrency = (string) ComponentHelper::getParams('com_crmevent')->get('cu
 
                                             <?php if ($crmeventIsFutureEvent && in_array($crmeventStatus, array('Confirmed', 'Paid'), true) && empty($crmeventRegistration['checked_in_at']) && !empty($crmeventTicket['price_available'])) : ?>
                                                 <div class="d-flex flex-wrap gap-2 mt-1">
-                                                    <form action="<?php echo esc_url(Route::_('index.php?option=com_crmevent&task=ticket.returnTicket')); ?>" method="post">
+                                                    <form class="crmevent-return-form"
+                                                          action="<?php echo esc_url(Route::_('index.php?option=com_crmevent&task=ticket.returnTicket')); ?>"
+                                                          method="post"
+                                                          data-confirm-message="<?php echo esc_attr(Text::_('COM_CRMEVENT_RETURN_CONFIRM')); ?>">
                                                         <input type="hidden" name="registration_id" value="<?php echo esc_attr((string) $crmeventRegistration['id']); ?>">
                                                         <input type="hidden" name="seat_id" value="<?php echo esc_attr((string) $crmeventTicket['seat_id']); ?>">
-                                                        <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('<?php echo esc_attr(esc_js(Text::_('COM_CRMEVENT_RETURN_CONFIRM'))); ?>');">
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger">
                                                             <?php echo esc_html(Text::_('COM_CRMEVENT_RETURN_DONATION')); ?>
                                                         </button>
                                                         <?php echo HTMLHelper::_('form.token'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- HTMLHelper returns WordPress-generated nonce field markup. ?>
@@ -121,23 +124,4 @@ $crmeventCurrency = (string) ComponentHelper::getParams('com_crmevent')->get('cu
     <?php endif; ?>
 </div>
 
-<?php wp_enqueue_script('crmevent-qrcode'); ?>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.crmevent-ticket-qr[data-qr-value]').forEach(function (container) {
-        var value = container.getAttribute('data-qr-value');
-        if (!value || typeof qrcode !== 'function') {
-            return;
-        }
-        var qr = qrcode(0, 'M');
-        qr.addData(value);
-        qr.make();
-        container.innerHTML = qr.createSvgTag({cellSize: 4, margin: 4, scalable: true});
-        var svg = container.querySelector('svg');
-        if (svg) {
-            svg.setAttribute('width', '160');
-            svg.setAttribute('height', '160');
-        }
-    });
-});
-</script>
+<?php wp_enqueue_script('crmevent-tickets'); ?>

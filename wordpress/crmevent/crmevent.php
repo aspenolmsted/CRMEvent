@@ -3,7 +3,7 @@
  * Plugin Name:       CRMEvent
  * Plugin URI:        https://github.com/aspenolmsted/CRMEvent
  * Description:       Event and package listings, interactive seat maps, ticket checkout, and ticket returns/exchanges backed by SuiteCRM (WordPress edition of the CRMEvent Joomla component). Requires the CRMPayments plugin for card/PayPal payments.
- * Version:           2.2.12
+ * Version:           2.2.13
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            Aspen Olmsted
@@ -15,7 +15,7 @@
 
 defined('ABSPATH') || exit;
 
-define('CRMEVENT_VERSION', '2.2.12');
+define('CRMEVENT_VERSION', '2.2.13');
 define('CRMEVENT_PATH', plugin_dir_path(__FILE__));
 define('CRMEVENT_URL', plugin_dir_url(__FILE__));
 

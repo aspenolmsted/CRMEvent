@@ -10,6 +10,7 @@ defined('ABSPATH') || exit;
 
 use Alliance\CrmEvent\Compat\BaseController;
 use Alliance\CrmEvent\Compat\ComponentHelper;
+use Alliance\CrmEvent\Compat\PaymentCallback;
 use Alliance\CrmEvent\Compat\Session;
 use Alliance\CrmEvent\Compat\Text;
 use Alliance\CrmEvent\Compat\Uri;
@@ -93,13 +94,16 @@ class RegistrationController extends BaseController
             if ($requiresCharge && $totalAmount > 0) {
                 $params = ComponentHelper::getParams('com_crmevent');
 
+                $callbackToken = PaymentCallback::issue('registration', $registrationId);
                 $returnUrl = Uri::base() . 'index.php?option=com_crmevent&task=registration.paypalReturn'
                     . '&registration_id=' . urlencode($registrationId)
                     . '&event_id=' . urlencode($eventId)
-                    . '&amount=' . urlencode(number_format($totalAmount, 2, '.', ''));
+                    . '&amount=' . urlencode(number_format($totalAmount, 2, '.', ''))
+                    . '&callback_token=' . urlencode($callbackToken);
                 $cancelUrl = Uri::base() . 'index.php?option=com_crmevent&task=registration.paypalCancel'
                     . '&registration_id=' . urlencode($registrationId)
-                    . '&event_id=' . urlencode($eventId);
+                    . '&event_id=' . urlencode($eventId)
+                    . '&callback_token=' . urlencode($callbackToken);
 
                 $description = ($pending['event_name'] ?? 'Event') . ' - ' . $firstName . ' ' . $lastName
                     . ' (' . implode(', ', $pending['seats']) . ')';
@@ -156,6 +160,16 @@ class RegistrationController extends BaseController
         $eventId        = preg_replace('/[^a-zA-Z0-9\-]/', '', $input->getString('event_id', ''));
         $redirectUrl    = $this->getSeatmapRedirectUrl($eventId);
 
+        if (!PaymentCallback::consume(
+            $input->getString('callback_token', ''),
+            'registration',
+            $registrationId
+        )) {
+            $this->app->enqueueMessage('This payment callback is invalid or has expired.', 'error');
+            $this->setRedirect($redirectUrl);
+            return false;
+        }
+
         if ($registrationId === '') {
             $this->app->enqueueMessage(Text::_('COM_CRMEVENT_MISSING_PAYPAL_REFERENCE'), 'error');
             $this->setRedirect($redirectUrl);
@@ -209,6 +223,16 @@ class RegistrationController extends BaseController
         $input          = $this->app->input;
         $registrationId = preg_replace('/[^a-zA-Z0-9\-]/', '', $input->getString('registration_id', ''));
         $eventId        = preg_replace('/[^a-zA-Z0-9\-]/', '', $input->getString('event_id', ''));
+
+        if (!PaymentCallback::consume(
+            $input->getString('callback_token', ''),
+            'registration',
+            $registrationId
+        )) {
+            $this->app->enqueueMessage('This payment callback is invalid or has expired.', 'error');
+            $this->setRedirect($this->getSeatmapRedirectUrl($eventId));
+            return false;
+        }
 
         if ($registrationId !== '') {
             try {
@@ -294,10 +318,13 @@ class RegistrationController extends BaseController
             $txRef = '';
             if (!empty($pending['requires_charge']) && $totalAmount > 0) {
                 $params = ComponentHelper::getParams('com_crmevent');
+                $callbackToken = PaymentCallback::issue('package', (string) $pending['subscription_id']);
                 $returnUrl = Uri::base() . 'index.php?option=com_crmevent&task=registration.packagePaypalReturn'
-                    . '&subscription_id=' . urlencode((string) $pending['subscription_id']);
+                    . '&subscription_id=' . urlencode((string) $pending['subscription_id'])
+                    . '&callback_token=' . urlencode($callbackToken);
                 $cancelUrl = Uri::base() . 'index.php?option=com_crmevent&task=registration.packagePaypalCancel'
-                    . '&subscription_id=' . urlencode((string) $pending['subscription_id']);
+                    . '&subscription_id=' . urlencode((string) $pending['subscription_id'])
+                    . '&callback_token=' . urlencode($callbackToken);
 
                 $paymentService = new PaymentGatewayService();
                 $payResult = $paymentService->purchase($params, array(
@@ -359,6 +386,15 @@ class RegistrationController extends BaseController
             $this->setRedirect($this->getPackageRedirectUrl(''));
             return false;
         }
+        if (!PaymentCallback::consume(
+            $this->app->input->getString('callback_token', ''),
+            'package',
+            $subscriptionId
+        )) {
+            $this->app->enqueueMessage('This payment callback is invalid or has expired.', 'error');
+            $this->setRedirect($this->getPackageRedirectUrl(''));
+            return false;
+        }
 
         $client = new SuiteCrmClient();
         try {
@@ -417,6 +453,15 @@ class RegistrationController extends BaseController
             '',
             $this->app->input->getString('subscription_id', '')
         );
+        if (!PaymentCallback::consume(
+            $this->app->input->getString('callback_token', ''),
+            'package',
+            $subscriptionId
+        )) {
+            $this->app->enqueueMessage('This payment callback is invalid or has expired.', 'error');
+            $this->setRedirect($this->getPackageRedirectUrl(''));
+            return false;
+        }
         if ($subscriptionId !== '') {
             try {
                 $client = new SuiteCrmClient();

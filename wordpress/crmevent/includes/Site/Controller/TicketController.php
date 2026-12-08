@@ -10,6 +10,7 @@ defined('ABSPATH') || exit;
 
 use Alliance\CrmEvent\Compat\BaseController;
 use Alliance\CrmEvent\Compat\ComponentHelper;
+use Alliance\CrmEvent\Compat\PaymentCallback;
 use Alliance\CrmEvent\Compat\Session;
 use Alliance\CrmEvent\Compat\Text;
 use Alliance\CrmEvent\Compat\Uri;
@@ -104,10 +105,13 @@ class TicketController extends BaseController
             }
 
             $params = ComponentHelper::getParams('com_crmevent');
+            $callbackToken = PaymentCallback::issue('exchange', $registrationId);
             $returnUrl = Uri::base() . 'index.php?option=com_crmevent&task=ticket.paypalExchangeReturn'
-                . '&registration_id=' . urlencode($registrationId);
+                . '&registration_id=' . urlencode($registrationId)
+                . '&callback_token=' . urlencode($callbackToken);
             $cancelUrl = Uri::base() . 'index.php?option=com_crmevent&task=ticket.paypalExchangeCancel'
-                . '&registration_id=' . urlencode($registrationId);
+                . '&registration_id=' . urlencode($registrationId)
+                . '&callback_token=' . urlencode($callbackToken);
 
             $paymentService = new PaymentGatewayService();
             $payResult = $paymentService->purchase($params, array(
@@ -177,6 +181,16 @@ class TicketController extends BaseController
         $paymentDeclined = false;
         $pendingStatus = '';
 
+        if (!PaymentCallback::consume(
+            $this->app->input->getString('callback_token', ''),
+            'exchange',
+            $registrationId
+        )) {
+            $this->app->enqueueMessage('This payment callback is invalid or has expired.', 'error');
+            $this->setRedirect($this->getTicketsUrl());
+            return false;
+        }
+
         try {
             $email = $this->getUserEmail();
             $pending = $client->getPendingExchange($registrationId, $email);
@@ -229,6 +243,15 @@ class TicketController extends BaseController
     public function paypalExchangeCancel(): bool
     {
         $registrationId = preg_replace('/[^a-zA-Z0-9\-]/', '', $this->app->input->getString('registration_id', ''));
+        if (!PaymentCallback::consume(
+            $this->app->input->getString('callback_token', ''),
+            'exchange',
+            $registrationId
+        )) {
+            $this->app->enqueueMessage('This payment callback is invalid or has expired.', 'error');
+            $this->setRedirect($this->getTicketsUrl());
+            return false;
+        }
         try {
             $email = $this->getUserEmail();
             $pending = (new SuiteCrmClient())->getPendingExchange($registrationId, $email);
