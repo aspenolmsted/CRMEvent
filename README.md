@@ -1,12 +1,39 @@
 # CRMEvent — Event Ticketing, Registration & Interactive Venue Seating for SuiteCRM & Joomla / WordPress
 
-**Version:** 2.2.12 (Joomla component) / 1.0.16 (SuiteCRM package)
+**Version:** 2.2.12 (Joomla component) / 1.0.24 (SuiteCRM package)
 **Author:** Aspen Olmsted ([alliance.biz](https://alliance.biz))  
 **Compatibility:** SuiteCRM 7.x / 8.x (SugarCRM 6.5 – 8.x CE) & Joomla 4.x / 5.x  
 
 ## Overview
 
 **CRMEvent** is an end-to-end event ticketing, registration, and interactive SVG venue seating solution combining a SuiteCRM module package with a native Joomla 4/5 site component (`com_crmevent`). SuiteCRM manages venues, floor-plan layouts, seat templates, ticket tiers, and registrations, while Joomla provides the public event listing, interactive seat-selection map, and multi-seat registration checkout.
+
+### SuiteCRM PDF Templates
+
+CRMEvent extends SuiteCRM's PDF Templates module with an **Event Order Confirmations and Tickets** type. Create a PDF template from **PDF Templates → Load Sample** and choose either **Event Order Confirmation** or **Event Ticket**, then save the template as active. Registration Detail Views include a **Print as PDF** action that lets staff select any active template of this type.
+
+Both samples populate event, attendee, seat, status, payment, and confirmation fields from the registration and its related records. The ticket sample creates one PDF page for each reserved seat, or one page per ticket for general-admission registrations. Each ticket includes a QR code containing a unique ticket identifier; the ticket ID is also printed below the code for manual entry.
+
+The ticket sample shows a preview layout in the editor. A hidden `{CRM_EVENT_TICKET_PAGES}` marker tells CRMEvent to render a separate page for every seat when a Registration PDF is generated. The template's **Insert Fields** menu exposes the per-ticket **Ticket ID**, **Ticket QR Code**, **Ticket Seat**, **Ticket Number**, and **Ticket Count** merge fields, so the QR image and its text can be moved anywhere in the layout. QR codes are generated as PNG images by TCPDF and are suitable for phone scanners. Keep the hidden marker in the template so it continues to generate one ticket per seat.
+
+Registration Detail Views also include **Email PDF**. Choose an active Registration PDF template; CRMEvent generates it, attaches it to a draft email pre-addressed to the attendee Contact when an email address is available, and opens SuiteCRM's email composer. The email is not sent until you review and send it.
+
+### Mobile Ticket Check-in
+
+The SuiteCRM package provides `index.php?entryPoint=crmevent_scan_ticket` for mobile ticket scanners (including the bundled Flutter/Dart mobile app in `dart/suitecrm_ticket_scanner/`). Send a `POST` request with `Content-Type: application/json` and a body such as `{"barcode":"EV-0123456789ABCDEF01"}`. Successful scans return `valid: true`, identify the registration and ticket, and are idempotent: scanning the same barcode again returns `already_scanned: true` without changing it. A multi-ticket registration is changed to `Checked_In` after all of its barcodes have been scanned; `checked_in_at` records the first scan.
+
+For a native mobile app, configure a random service credential in SuiteCRM's `config_override.php`:
+
+```php
+$sugar_config['crmevent_checkin_api_key'] = 'replace-with-a-long-random-value';
+```
+
+Send the same value in the `X-CRMEvent-API-Key` request header. Keep it out of source control and use HTTPS. An authenticated SuiteCRM browser session can also call the endpoint; in that case the user must have Edit access to the matched Registration. After installing or updating the package, run **Quick Repair and Rebuild** so the scanned-ticket audit field is added.
+
+There are two separate templates involved:
+
+1. The **PDF Template** controls the attached document. Set its type to **Event Order Confirmations and Tickets** and use **Insert Fields** to add registration and related-record values. For a one-page-per-ticket PDF, use the **Event Ticket** sample and retain its hidden `{CRM_EVENT_TICKET_PAGES}` marker.
+2. The optional **Email Template** controls the email subject and message body. In the Email Templates editor, use the module and field dropdowns to insert variables from **Registrations** (and related modules as needed); don't guess or type the variable names. Useful registration fields include confirmation code, registration status, and assigned seats. In the email composer, set **Related To** to the registration before inserting the template so SuiteCRM resolves its merge fields from that registration rather than from the attendee Contact. The PDF attachment comes from the PDF template selection, not from an attachment variable in the email template.
 
 ### Pricing by Seat Type
 
@@ -95,24 +122,43 @@ CRMEvent/
 │                   ├── Language/en_us.ev_events.php
 │                   ├── Layoutdefs/ev_event_subpanels.php
 │                   └── Vardefs/ev_event_registration_fields.php
+├── dart/suitecrm_ticket_scanner/               # Flutter/Dart native Android & iOS QR ticket scanner
+│   ├── lib/
+│   │   └── main.dart                           # Camera QR scanner, manual entry, API client & settings UI
+│   ├── android/                                # Android build configuration & camera/internet permissions
+│   ├── ios/                                    # iOS build configuration & camera usage description
+│   └── pubspec.yaml                            # Dependencies (mobile_scanner, http, shared_preferences)
 ├── joomla/com_crmevent/                        # Joomla 4/5 Site & Admin Component
-    ├── com_crmevent.xml
-    ├── services/
-    │   └── provider.php
-    └── site/
-        ├── src/
-        │   ├── Controller/
-        │   ├── Helper/
-        │   │   └── SuiteCrmClient.php          # Publicmap fetcher + REST v4.1 registration client
-        │   ├── Model/
-        │   └── View/
-        └── tmpl/                               # Event list, SVG seat map & confirmation views
+│   ├── com_crmevent.xml
+│   ├── services/
+│   │   └── provider.php
+│   └── site/
+│       ├── src/
+│       │   ├── Controller/
+│       │   ├── Helper/
+│       │   │   └── SuiteCrmClient.php          # Publicmap fetcher + REST v4.1 registration client
+│       │   ├── Model/
+│       │   └── View/
+│       └── tmpl/                               # Event list, SVG seat map & confirmation views
 └── wordpress/crmevent/                         # WordPress plugin (same flows via thin Compat shims)
     ├── crmevent.php
     ├── includes/                               # Plugin, Admin/Settings, Compat/, Site/ (ported controllers, views, SuiteCrmClient)
     ├── tmpl/                                   # Ported templates
     └── assets/
 ```
+
+## Dart Mobile Ticket Scanner
+
+The `dart/suitecrm_ticket_scanner` directory contains a Flutter/Dart mobile application for event staff to scan ticket QR codes and validate check-ins against SuiteCRM's `crmevent_scan_ticket` endpoint. It supports live camera scanning with flashlight control, manual barcode fallback, recent scan history, and distinct visual confirmation states for valid, already-scanned, and invalid tickets.
+
+1. Set `$sugar_config['crmevent_checkin_api_key']` in SuiteCRM's `config_override.php` and run **Quick Repair and Rebuild** (see **Mobile Ticket Check-in** above).
+2. From `dart/suitecrm_ticket_scanner`, install dependencies and build a release APK (or iOS archive):
+   ```bash
+   flutter pub get
+   flutter build apk --release
+   ```
+   The compiled Android APK is written to `dart/suitecrm_ticket_scanner/build/app/outputs/flutter-apk/app-release.apk`.
+3. Install the app on a staff device, open the **Settings** (gear) icon in the top bar, and enter your HTTPS SuiteCRM base URL (without `index.php`) and `X-CRMEvent-API-Key` value. Credentials are stored locally on the device rather than committed to source control.
 
 ## WordPress Plugin
 

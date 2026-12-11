@@ -22,6 +22,8 @@ $app_list_strings['moduleListSingular']['ev_Packages'] = 'Event Package';
 $app_list_strings['moduleListSingular']['ev_PackageEvents'] = 'Package Event';
 $app_list_strings['moduleListSingular']['ev_PackageSubscriptions'] = 'Package Subscription';
 
+$app_list_strings['pdf_template_type_dom']['ev_Registrations'] = 'Event Order Confirmations and Tickets';
+
 $app_list_strings['ev_package_status_dom'] = [
     'Active' => 'Active',
     'Inactive' => 'Inactive',

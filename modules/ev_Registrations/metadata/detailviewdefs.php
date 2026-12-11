@@ -1,7 +1,16 @@
 <?php
 $viewdefs['ev_Registrations']['DetailView'] = [
     'templateMeta' => [
-        'form' => ['buttons' => ['EDIT', 'DUPLICATE', 'DELETE']],
+        'form' => [
+            'buttons' => [
+                'EDIT',
+                'DUPLICATE',
+                'DELETE',
+                [
+                    'customCode' => '<input type="button" class="button" value="{$APP.LBL_PRINT_AS_PDF}" onclick="showPopup(\'pdf\');" /> <input type="button" class="button" value="{$MOD.LBL_EMAIL_PDF}" onclick="showPopup(\'emailpdf\');" />',
+                ],
+            ],
+        ],
         'maxColumns' => '2',
         'widths' => [
             ['label' => '10', 'field' => '30'],
@@ -19,6 +28,7 @@ $viewdefs['ev_Registrations']['DetailView'] = [
             ['donation_amount'],
             ['badge_name', 'checked_in_at'],
             ['checkin_token', 'assigned_user_name'],
+            ['scanned_ticket_data'],
             ['dietary_restrictions'],
             ['ticket_action_history'],
             ['description'],

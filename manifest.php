@@ -19,9 +19,9 @@ $manifest = array(
     'icon' => '',
     'is_uninstallable' => true,
     'name' => 'CRMEvent',
-    'published_date' => '2026-12-02 09:30:00',
+    'published_date' => '2026-12-10 08:17:17',
     'type' => 'module',
-    'version' => '1.0.16',
+    'version' => '1.0.24',
     'remove_tables' => 'prompt',
 );
 
@@ -140,6 +140,14 @@ $installdefs = array(
             'from' => '<basepath>/custom/Extension/modules/FP_events',
             'to' => 'custom/Extension/modules/FP_events',
         ),
+        array(
+            'from' => '<basepath>/modules/AOS_PDF_Templates/samples/smpl_Order_Confirmation.php',
+            'to' => 'modules/AOS_PDF_Templates/samples/smpl_Order_Confirmation.php',
+        ),
+        array(
+            'from' => '<basepath>/modules/AOS_PDF_Templates/samples/smpl_Ticket.php',
+            'to' => 'modules/AOS_PDF_Templates/samples/smpl_Ticket.php',
+        ),
         // SuiteCRM 8 core extension. The legacy cwd is public/legacy, so this lands in <suitecrm root>/extensions.
         array(
             'from' => '<basepath>/custom/CRMEvent_core_extension/CRMEvent',
@@ -164,10 +172,24 @@ $installdefs = array(
             'to_module' => 'FP_events',
             'language' => 'en_us',
         ),
+        array(
+            'from' => '<basepath>/custom/Extension/modules/AOS_PDF_Templates/Ext/Language/en_us.ev_events.php',
+            'to_module' => 'AOS_PDF_Templates',
+            'language' => 'en_us',
+        ),
     ),
 
     // 4. Logic Hooks (Venue Seat Cloning, QR Codes, Seat Reservation & Capacity Rollups)
     'logic_hooks' => array(
+        array(
+            'module' => 'ev_Registrations',
+            'hook' => 'after_retrieve',
+            'order' => 10,
+            'description' => 'Build one-page-per-seat PDF ticket content for registration templates',
+            'file' => 'modules/ev_Registrations/ev_RegistrationsHooks.php',
+            'class' => 'ev_RegistrationsHooks',
+            'function' => 'afterRetrieveRegistration',
+        ),
         array(
             'module' => 'FP_events',
             'hook' => 'after_save',

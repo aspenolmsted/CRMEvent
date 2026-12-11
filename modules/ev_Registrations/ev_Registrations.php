@@ -44,6 +44,7 @@ class ev_Registrations extends Basic
     public $transaction_id;
     public $checkin_token;
     public $checked_in_at;
+    public $scanned_ticket_data;
     public $badge_name;
     public $dietary_restrictions;
     public $selected_seat_ids;
@@ -53,6 +54,24 @@ class ev_Registrations extends Basic
     public $ticket_action_data;
     public $ticket_action_history;
     public $assigned_seats_summary;
+    public $ticket_pages_html;
+    public $ticket_id;
+    public $ticket_barcode;
+    public $ticket_seat_name;
+    public $ticket_number;
+    public $ticket_count;
+
+    public function retrieve($id = -1, $encode = true, $deleted = true)
+    {
+        $result = parent::retrieve($id, $encode, $deleted);
+
+        if ($result) {
+            require_once('modules/ev_Registrations/ev_RegistrationTicketRenderer.php');
+            ev_RegistrationTicketRenderer::populateRegistration($this);
+        }
+
+        return $result;
+    }
 
     public function bean_implements($interface)
     {

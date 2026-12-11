@@ -6,6 +6,12 @@ if (!defined('sugarEntry') || !sugarEntry) {
 
 class ev_RegistrationsHooks
 {
+    public function afterRetrieveRegistration(&$bean, $event, $arguments)
+    {
+        require_once('modules/ev_Registrations/ev_RegistrationTicketRenderer.php');
+        ev_RegistrationTicketRenderer::populateRegistration($bean);
+    }
+
     public function beforeSaveRegistration(&$bean, $event, $arguments)
     {
         if (empty($bean->confirmation_code)) {
