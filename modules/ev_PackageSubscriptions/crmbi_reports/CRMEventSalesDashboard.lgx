@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ID="CRMEventSalesDashboard"
+        Caption="CRMEvent Sales Dashboard"
+        Category="CRMEvent"
+        Description="Executive dashboard for event and package revenue, sales trends, and Program performance."
+        SecurityRightID="Admin"
+        ShowInMenu="True"
+        SavedBy="CRMEvent"
+        SavedAt="2026-12-13 11:16:35"
+        EngineVersion="14.0">
+  <ReportMeta SortOrder="5" Icon="pie-chart" />
+  <DefaultRequestParams DateFrom="1900-01-01" DateTo="9999-12-31" MinSale="0" MaxSale="999999999" ProgramID="%" />
+  <Body>
+    <Division ID="divHeader" HtmlDiv="True">
+      <Label ID="lblDashboardTitle" Caption="CRMEvent - Sales Dashboard" Class="ThemeTextLargest" />
+      <LineBreak LineCount="2" />
+    </Division>
+    <Division ID="divDashboardFilters" HtmlDiv="True" Class="logi-filter-bar">
+      <Form ID="frmDashboardFilters" Method="GET">
+        <InputText ID="DateFrom" Caption="Sale Date From (YYYY-MM-DD):" DefaultValue="1900-01-01" />
+        <InputText ID="DateTo" Caption="Sale Date To (YYYY-MM-DD):" DefaultValue="9999-12-31" />
+        <InputText ID="MinSale" Caption="Minimum Sale:" DefaultValue="0" />
+        <InputText ID="MaxSale" Caption="Maximum Sale:" DefaultValue="999999999" />
+        <InputSelectList ID="ProgramID"
+                        Caption="Program:"
+                        OptionCaptionColumn="name"
+                        OptionValueColumn="id"
+                        IncludeBlank="True"
+                        IncludeBlankCaption="-- All Programs --">
+          <DataLayer Type="SQL" ID="dlDashboardPrograms" ConnectionID="SuiteCRM"
+                     Source="SELECT id, name FROM ev_programs WHERE deleted = 0 ORDER BY name" />
+        </InputSelectList>
+        <Button ID="btnApplyDashboardFilters" Caption="Apply Filters" />
+      </Form>
+    </Division>
+    <LineBreak LineCount="2" />
+    <Division ID="divDashboardCharts" HtmlDiv="True">
+      <ChartCanvas ID="chartRevenueTrend" ChartWidth="700" ChartHeight="330" ChartCaption="Event Revenue Trend">
+        <DataLayer Type="SQL" ID="dlRevenueTrend" ConnectionID="SuiteCRM"
+                   Source="SELECT DATE(r.date_entered) AS sale_day, ROUND(SUM(r.amount_paid), 2) AS revenue FROM ev_registrations r INNER JOIN fp_events e ON e.id = r.event_id AND e.deleted = 0 LEFT JOIN fp_events_cstm ec ON ec.id_c = e.id WHERE r.deleted = 0 AND r.registration_status IN ('Confirmed','Paid','Checked In','Checked_In') AND r.date_entered &gt;= :date_from AND r.date_entered &lt;= CONCAT(:date_to, ' 23:59:59') AND r.amount_paid &gt;= :min_sale AND r.amount_paid &lt;= :max_sale AND COALESCE(ec.program_id_c, '') LIKE :program_id GROUP BY DATE(r.date_entered) ORDER BY sale_day">
+          <SqlParameters>
+            <SqlParameter ID="date_from" Value="@Request.DateFrom~" DataType="Text" />
+            <SqlParameter ID="date_to" Value="@Request.DateTo~" DataType="Text" />
+            <SqlParameter ID="min_sale" Value="@Request.MinSale~" DataType="Number" />
+            <SqlParameter ID="max_sale" Value="@Request.MaxSale~" DataType="Number" />
+            <SqlParameter ID="program_id" Value="@Request.ProgramID~" DataType="Text" />
+          </SqlParameters>
+        </DataLayer>
+        <Series Type="Line" ChartXDataColumn="sale_day" ChartYDataColumn="revenue" Color="#2b6cb0">
+          <DataLabels Format="#,##0.00" />
+        </Series>
+        <ChartXAxis AxisCaption="Sale Date" />
+        <ChartYAxis AxisCaption="Revenue" />
+      </ChartCanvas>
+      <LineBreak LineCount="2" />
+      <ChartCanvas ID="chartProgramRevenue" ChartWidth="540" ChartHeight="320" ChartCaption="Event Revenue by Program">
+        <DataLayer Type="SQL" ID="dlProgramRevenue" ConnectionID="SuiteCRM"
+                   Source="SELECT COALESCE(p.name, 'No Program') AS program_name, ROUND(SUM(r.amount_paid), 2) AS revenue FROM ev_registrations r INNER JOIN fp_events e ON e.id = r.event_id AND e.deleted = 0 LEFT JOIN fp_events_cstm ec ON ec.id_c = e.id LEFT JOIN ev_programs p ON p.id = ec.program_id_c AND p.deleted = 0 WHERE r.deleted = 0 AND r.registration_status IN ('Confirmed','Paid','Checked In','Checked_In') AND r.date_entered &gt;= :date_from AND r.date_entered &lt;= CONCAT(:date_to, ' 23:59:59') AND r.amount_paid &gt;= :min_sale AND r.amount_paid &lt;= :max_sale AND COALESCE(ec.program_id_c, '') LIKE :program_id GROUP BY p.id, p.name ORDER BY revenue DESC">
+          <SqlParameters>
+            <SqlParameter ID="date_from" Value="@Request.DateFrom~" DataType="Text" />
+            <SqlParameter ID="date_to" Value="@Request.DateTo~" DataType="Text" />
+            <SqlParameter ID="min_sale" Value="@Request.MinSale~" DataType="Number" />
+            <SqlParameter ID="max_sale" Value="@Request.MaxSale~" DataType="Number" />
+            <SqlParameter ID="program_id" Value="@Request.ProgramID~" DataType="Text" />
+          </SqlParameters>
+        </DataLayer>
+        <Series Type="Donut" HoleSize="55" ChartXDataColumn="program_name" ChartYDataColumn="revenue">
+          <DataLabels />
+        </Series>
+        <ChartLegend LegendPosition="Right" />
+      </ChartCanvas>
+      <LineBreak LineCount="2" />
+      <ChartCanvas ID="chartPackageDashboardRevenue" ChartWidth="540" ChartHeight="320" ChartCaption="Package Revenue">
+        <DataLayer Type="SQL" ID="dlDashboardPackageRevenue" ConnectionID="SuiteCRM"
+                   Source="SELECT p.name AS package_name, ROUND(SUM(s.amount_paid), 2) AS revenue FROM ev_package_subscriptions s INNER JOIN ev_packages p ON p.id = s.package_id AND p.deleted = 0 WHERE s.deleted = 0 AND s.subscription_status = 'Confirmed' AND s.amount_paid &gt;= :min_sale AND s.amount_paid &lt;= :max_sale GROUP BY p.id, p.name ORDER BY revenue DESC">
+          <SqlParameters>
+            <SqlParameter ID="min_sale" Value="@Request.MinSale~" DataType="Number" />
+            <SqlParameter ID="max_sale" Value="@Request.MaxSale~" DataType="Number" />
+          </SqlParameters>
+        </DataLayer>
+        <Series Type="Bar" ChartXDataColumn="package_name" ChartYDataColumn="revenue" Color="#805ad5">
+          <DataLabels Format="#,##0.00" />
+        </Series>
+        <ChartXAxis AxisCaption="Package" />
+        <ChartYAxis AxisCaption="Revenue" />
+      </ChartCanvas>
+    </Division>
+  </Body>
+  <ideTestParams DateFrom="2026-01-01" DateTo="2026-12-31" MinSale="0" MaxSale="999999999" ProgramID="" />
+</Report>

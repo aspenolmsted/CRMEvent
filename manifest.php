@@ -19,9 +19,9 @@ $manifest = array(
     'icon' => '',
     'is_uninstallable' => true,
     'name' => 'CRMEvent',
-    'published_date' => '2026-12-10 08:17:17',
+    'published_date' => '2026-12-13 11:43:43',
     'type' => 'module',
-    'version' => '1.0.24',
+    'version' => '1.0.29',
     'remove_tables' => 'prompt',
 );
 
@@ -82,7 +82,7 @@ $installdefs = array(
             'module' => 'ev_PackageSubscriptions',
             'class' => 'ev_PackageSubscriptions',
             'path' => 'modules/ev_PackageSubscriptions/ev_PackageSubscriptions.php',
-            'tab' => false,
+            'tab' => true,
         ),
     ),
 
@@ -226,5 +226,8 @@ $installdefs = array(
             'class' => 'ev_RegistrationsHooks',
             'function' => 'afterDeleteRegistration',
         ),
+    ),
+    'post_execute' => array(
+        '<basepath>/scripts/post_install.php',
     ),
 );

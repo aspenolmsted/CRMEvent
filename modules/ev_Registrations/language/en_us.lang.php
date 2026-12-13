@@ -63,6 +63,7 @@ $mod_strings = [
     'LBL_REGISTRATION_STATUS' => 'Status',
     'LBL_QUANTITY' => 'Quantity / Seats',
     'LBL_AMOUNT_PAID' => 'Amount Paid',
+    'LBL_PAYMENT_METHOD' => 'Payment Method',
     'LBL_CURRENCY' => 'Currency',
     'LBL_TRANSACTION_ID' => 'Transaction ID',
     'LBL_CHECKIN_TOKEN' => 'Check-In QR Token',

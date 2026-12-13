@@ -85,6 +85,16 @@ $dictionary['ev_PackageSubscriptions'] = [
             'len' => '26,6',
             'default' => '0.000000',
         ],
+        'payment_method' => [
+            'name' => 'payment_method',
+            'vname' => 'LBL_PAYMENT_METHOD',
+            'type' => 'enum',
+            'options' => 'ev_payment_method_list',
+            'len' => 50,
+            'default' => 'Credit Card',
+            'required' => true,
+            'audited' => true,
+        ],
         'transaction_id' => [
             'name' => 'transaction_id',
             'vname' => 'LBL_TRANSACTION_ID',

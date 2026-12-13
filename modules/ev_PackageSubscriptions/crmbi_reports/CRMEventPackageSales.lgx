@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ID="CRMEventPackageSales"
+        Caption="CRMEvent Package Sales"
+        Category="CRMEvent"
+        Description="Package sales with interactive minimum and maximum sale amount filters."
+        SecurityRightID="Admin"
+        ShowInMenu="True"
+        SavedBy="CRMEvent"
+        SavedAt="2026-12-13 11:16:35"
+        EngineVersion="14.0">
+  <ReportMeta SortOrder="20" Icon="shopping-cart" />
+  <DefaultRequestParams MinSale="0" MaxSale="999999999" />
+  <Body>
+    <Division ID="divHeader" HtmlDiv="True">
+      <Label ID="lblTitle" Caption="CRMEvent - Package Sales" Class="ThemeTextLargest" />
+      <LineBreak LineCount="2" />
+    </Division>
+    <Division ID="divFilters" HtmlDiv="True" Class="logi-filter-bar">
+      <Form ID="frmPackageSalesFilters" Method="GET">
+        <InputText ID="MinSale" Caption="Minimum Sale:" DefaultValue="0" />
+        <InputText ID="MaxSale" Caption="Maximum Sale:" DefaultValue="999999999" />
+        <Button ID="btnApplyPackageFilters" Caption="Apply Filters" />
+      </Form>
+    </Division>
+    <LineBreak LineCount="1" />
+    <ChartCanvas ID="chartPackageRevenue" ChartWidth="680" ChartHeight="340" ChartCaption="Revenue by Package">
+      <DataLayer Type="SQL" ID="dlPackageRevenue" ConnectionID="SuiteCRM"
+                 Source="SELECT p.name AS package_name, ROUND(SUM(s.amount_paid), 2) AS revenue, COUNT(s.id) AS subscriptions, SUM(s.quantity) AS seats_per_event FROM ev_package_subscriptions s INNER JOIN ev_packages p ON p.id = s.package_id AND p.deleted = 0 WHERE s.deleted = 0 AND s.subscription_status = 'Confirmed' AND s.amount_paid &gt;= :min_sale AND s.amount_paid &lt;= :max_sale GROUP BY p.id, p.name ORDER BY revenue DESC">
+        <SqlParameters>
+          <SqlParameter ID="min_sale" Value="@Request.MinSale~" DataType="Number" />
+          <SqlParameter ID="max_sale" Value="@Request.MaxSale~" DataType="Number" />
+        </SqlParameters>
+      </DataLayer>
+      <Series Type="Bar" ChartXDataColumn="package_name" ChartYDataColumn="revenue" Color="#805ad5">
+        <DataLabels Format="#,##0.00" />
+      </Series>
+      <ChartXAxis AxisCaption="Package" />
+      <ChartYAxis AxisCaption="Revenue" />
+    </ChartCanvas>
+    <LineBreak LineCount="2" />
+    <DataTable ID="dtPackageSales" AjaxPaging="True" AltRowClass="ThemeAlternatingRow" BorderColor="#CCCCCC" CellPadding="4" CellSpacing="0" Class="ThemeDataTable" Width="100" WidthScale="%">
+      <DataLayer Type="SQL" ID="dlPackageSales" ConnectionID="SuiteCRM"
+                 Source="SELECT s.id, s.date_entered AS sale_date, p.name AS package_name, s.quantity AS seats_per_event, s.amount_paid, s.payment_method, s.subscription_status FROM ev_package_subscriptions s INNER JOIN ev_packages p ON p.id = s.package_id AND p.deleted = 0 WHERE s.deleted = 0 AND s.subscription_status = 'Confirmed' AND s.amount_paid &gt;= :min_sale AND s.amount_paid &lt;= :max_sale ORDER BY s.date_entered DESC">
+        <SqlParameters>
+          <SqlParameter ID="min_sale" Value="@Request.MinSale~" DataType="Number" />
+          <SqlParameter ID="max_sale" Value="@Request.MaxSale~" DataType="Number" />
+        </SqlParameters>
+      </DataLayer>
+      <DataTableColumn ID="colPackageSaleDate" Header="Sale Date">
+        <Label Caption="@Data.sale_date~" />
+        <DataColumnSort DataColumn="sale_date" DataType="Text" />
+      </DataTableColumn>
+      <DataTableColumn ID="colPackage" Header="Package">
+        <Label Caption="@Data.package_name~" />
+      </DataTableColumn>
+      <DataTableColumn ID="colPackageSeats" Header="Seats per Event" Class="ThemeAlignRight">
+        <Label Caption="@Data.seats_per_event~" />
+      </DataTableColumn>
+      <DataTableColumn ID="colPackageAmount" Header="Amount Paid" Class="ThemeAlignRight">
+        <Label Caption="@Data.amount_paid~" />
+        <DataColumnSort DataColumn="amount_paid" DataType="Number" />
+      </DataTableColumn>
+      <DataTableColumn ID="colPackagePaymentMethod" Header="Payment Method">
+        <Label Caption="@Data.payment_method~" />
+      </DataTableColumn>
+      <DataTableColumn ID="colPackageStatus" Header="Status">
+        <Label Caption="@Data.subscription_status~" />
+      </DataTableColumn>
+      <InteractivePaging PageRowCount="25" ShowPageNumber="Numbered" Location="Bottom" CaptionType="Text" />
+    </DataTable>
+  </Body>
+  <ideTestParams MinSale="0" MaxSale="999999999" />
+</Report>

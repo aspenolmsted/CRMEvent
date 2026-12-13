@@ -20,8 +20,10 @@ $mod_strings = [
     'LBL_STATUS' => 'Status',
     'LBL_QUANTITY' => 'Seats per Event',
     'LBL_AMOUNT_PAID' => 'Amount Paid',
+    'LBL_PAYMENT_METHOD' => 'Payment Method',
     'LBL_TRANSACTION_ID' => 'Transaction ID',
     'LBL_PAYMENT_GATEWAY' => 'Payment Gateway',
     'LBL_SELECTED_EVENTS' => 'Selected Event IDs',
     'LBL_REGISTRATIONS' => 'Event Registrations',
+    'LBL_GROUPTAB_CRMEVENT' => 'CRMEvent',
 ];

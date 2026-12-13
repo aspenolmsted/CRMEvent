@@ -197,6 +197,16 @@ $dictionary['ev_Registrations'] = [
             'len' => '26,6',
             'default' => '0.000000',
         ],
+        'payment_method' => [
+            'name' => 'payment_method',
+            'vname' => 'LBL_PAYMENT_METHOD',
+            'type' => 'enum',
+            'options' => 'ev_payment_method_list',
+            'len' => 50,
+            'default' => 'Credit Card',
+            'required' => true,
+            'audited' => true,
+        ],
         'currency_id' => [
             'name' => 'currency_id',
             'type' => 'id',

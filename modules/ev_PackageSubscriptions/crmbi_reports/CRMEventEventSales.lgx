@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ID="CRMEventEventSales"
+        Caption="CRMEvent Event Sales"
+        Category="CRMEvent"
+        Description="Event sales with interactive sale date, sale amount, and Program filters."
+        SecurityRightID="Admin"
+        ShowInMenu="True"
+        SavedBy="CRMEvent"
+        SavedAt="2026-12-13 11:16:35"
+        EngineVersion="14.0">
+  <ReportMeta SortOrder="10" Icon="bar-chart" />
+  <DefaultRequestParams DateFrom="1900-01-01" DateTo="9999-12-31" MinSale="0" MaxSale="999999999" ProgramID="%" />
+  <Body>
+    <Division ID="divHeader" HtmlDiv="True">
+      <Label ID="lblTitle" Caption="CRMEvent - Event Sales" Class="ThemeTextLargest" />
+      <LineBreak LineCount="2" />
+    </Division>
+    <Division ID="divFilters" HtmlDiv="True" Class="logi-filter-bar">
+      <Form ID="frmEventSalesFilters" Method="GET">
+        <InputText ID="DateFrom" Caption="Sale Date From (YYYY-MM-DD):" DefaultValue="1900-01-01" />
+        <InputText ID="DateTo" Caption="Sale Date To (YYYY-MM-DD):" DefaultValue="9999-12-31" />
+        <InputText ID="MinSale" Caption="Minimum Sale:" DefaultValue="0" />
+        <InputText ID="MaxSale" Caption="Maximum Sale:" DefaultValue="999999999" />
+        <InputSelectList ID="ProgramID"
+                        Caption="Program:"
+                        OptionCaptionColumn="name"
+                        OptionValueColumn="id"
+                        IncludeBlank="True"
+                        IncludeBlankCaption="-- All Programs --">
+          <DataLayer Type="SQL" ID="dlPrograms" ConnectionID="SuiteCRM"
+                     Source="SELECT id, name FROM ev_programs WHERE deleted = 0 ORDER BY name" />
+        </InputSelectList>
+        <Button ID="btnApplyEventFilters" Caption="Apply Filters" />
+      </Form>
+    </Division>
+    <LineBreak LineCount="1" />
+    <ChartCanvas ID="chartEventRevenue" ChartWidth="720" ChartHeight="340" ChartCaption="Revenue by Event">
+      <DataLayer Type="SQL" ID="dlEventRevenue" ConnectionID="SuiteCRM"
+                 Source="SELECT e.id AS event_id, COALESCE(e.name, 'Unnamed Event') AS event_name, ROUND(SUM(r.amount_paid), 2) AS revenue, SUM(r.quantity) AS seats_sold FROM ev_registrations r INNER JOIN fp_events e ON e.id = r.event_id AND e.deleted = 0 LEFT JOIN fp_events_cstm ec ON ec.id_c = e.id WHERE r.deleted = 0 AND r.registration_status IN ('Confirmed','Paid','Checked In','Checked_In') AND r.date_entered &gt;= :date_from AND r.date_entered &lt;= CONCAT(:date_to, ' 23:59:59') AND r.amount_paid &gt;= :min_sale AND r.amount_paid &lt;= :max_sale AND COALESCE(ec.program_id_c, '') LIKE :program_id GROUP BY e.id, e.name ORDER BY revenue DESC">
+        <SqlParameters>
+          <SqlParameter ID="date_from" Value="@Request.DateFrom~" DataType="Text" />
+          <SqlParameter ID="date_to" Value="@Request.DateTo~" DataType="Text" />
+          <SqlParameter ID="min_sale" Value="@Request.MinSale~" DataType="Number" />
+          <SqlParameter ID="max_sale" Value="@Request.MaxSale~" DataType="Number" />
+          <SqlParameter ID="program_id" Value="@Request.ProgramID~" DataType="Text" />
+        </SqlParameters>
+      </DataLayer>
+      <Series Type="Bar" ChartXDataColumn="event_name" ChartYDataColumn="revenue" Color="#2b6cb0">
+        <DataLabels Format="#,##0.00" />
+      </Series>
+      <ChartXAxis AxisCaption="Event" />
+      <ChartYAxis AxisCaption="Revenue" />
+    </ChartCanvas>
+    <LineBreak LineCount="2" />
+    <DataTable ID="dtEventSales" AjaxPaging="True" AltRowClass="ThemeAlternatingRow" BorderColor="#CCCCCC" CellPadding="4" CellSpacing="0" Class="ThemeDataTable" Width="100" WidthScale="%">
+      <DataLayer Type="SQL" ID="dlEventSales" ConnectionID="SuiteCRM"
+                 Source="SELECT r.id, r.date_entered AS sale_date, e.name AS event_name, COALESCE(p.name, '') AS program_name, r.quantity, r.amount_paid, r.payment_method, r.registration_status FROM ev_registrations r INNER JOIN fp_events e ON e.id = r.event_id AND e.deleted = 0 LEFT JOIN fp_events_cstm ec ON ec.id_c = e.id LEFT JOIN ev_programs p ON p.id = ec.program_id_c AND p.deleted = 0 WHERE r.deleted = 0 AND r.registration_status IN ('Confirmed','Paid','Checked In','Checked_In') AND r.date_entered &gt;= :date_from AND r.date_entered &lt;= CONCAT(:date_to, ' 23:59:59') AND r.amount_paid &gt;= :min_sale AND r.amount_paid &lt;= :max_sale AND COALESCE(ec.program_id_c, '') LIKE :program_id ORDER BY r.date_entered DESC">
+        <SqlParameters>
+          <SqlParameter ID="date_from" Value="@Request.DateFrom~" DataType="Text" />
+          <SqlParameter ID="date_to" Value="@Request.DateTo~" DataType="Text" />
+          <SqlParameter ID="min_sale" Value="@Request.MinSale~" DataType="Number" />
+          <SqlParameter ID="max_sale" Value="@Request.MaxSale~" DataType="Number" />
+          <SqlParameter ID="program_id" Value="@Request.ProgramID~" DataType="Text" />
+        </SqlParameters>
+      </DataLayer>
+      <DataTableColumn ID="colSaleDate" Header="Sale Date">
+        <Label Caption="@Data.sale_date~" />
+        <DataColumnSort DataColumn="sale_date" DataType="Text" />
+      </DataTableColumn>
+      <DataTableColumn ID="colEvent" Header="Event">
+        <Label Caption="@Data.event_name~" />
+      </DataTableColumn>
+      <DataTableColumn ID="colProgram" Header="Program">
+        <Label Caption="@Data.program_name~" />
+      </DataTableColumn>
+      <DataTableColumn ID="colSeats" Header="Seats" Class="ThemeAlignRight">
+        <Label Caption="@Data.quantity~" />
+      </DataTableColumn>
+      <DataTableColumn ID="colAmount" Header="Amount Paid" Class="ThemeAlignRight">
+        <Label Caption="@Data.amount_paid~" />
+        <DataColumnSort DataColumn="amount_paid" DataType="Number" />
+      </DataTableColumn>
+      <DataTableColumn ID="colPaymentMethod" Header="Payment Method">
+        <Label Caption="@Data.payment_method~" />
+      </DataTableColumn>
+      <DataTableColumn ID="colStatus" Header="Status">
+        <Label Caption="@Data.registration_status~" />
+      </DataTableColumn>
+      <InteractivePaging PageRowCount="25" ShowPageNumber="Numbered" Location="Bottom" CaptionType="Text" />
+    </DataTable>
+  </Body>
+  <ideTestParams DateFrom="2026-01-01" DateTo="2026-12-31" MinSale="0" MaxSale="999999999" ProgramID="" />
+</Report>

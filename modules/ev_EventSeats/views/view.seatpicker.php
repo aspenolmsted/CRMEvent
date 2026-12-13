@@ -13,6 +13,8 @@ class ev_EventSeatsViewSeatpicker extends SugarView
         global $db;
 
         $eventId = $_REQUEST['event_id'] ?? '';
+        $returnMode = ($_REQUEST['return_mode'] ?? '') === 'package' ? 'package' : 'registration';
+        $subscriptionId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($_REQUEST['subscription_id'] ?? ''));
         $event = BeanFactory::getBean('FP_events', $eventId);
         if (!$event || empty($event->id)) {
             echo '<div class="alert alert-warning" style="padding:15px;">Please select an Event first before opening the visual seat picker.</div>';
@@ -21,7 +23,8 @@ class ev_EventSeatsViewSeatpicker extends SugarView
 
         $eid = $db->quote($event->id);
         $res = $db->query("
-            SELECT es.id, es.name, es.section_name, es.seat_status, vs.pos_x, vs.pos_y, vs.seat_type
+            SELECT es.id, es.name, es.section_name, es.seat_status, es.registration_id,
+                   vs.pos_x, vs.pos_y, vs.seat_type
             FROM ev_event_seats es
             LEFT JOIN ev_venue_seats vs ON es.venue_seat_id = vs.id
             WHERE es.event_id = '{$eid}' AND es.deleted = 0
@@ -31,6 +34,25 @@ class ev_EventSeatsViewSeatpicker extends SugarView
         $seats = [];
         while ($row = $db->fetchByAssoc($res)) {
             $seats[] = $row;
+        }
+        if ($subscriptionId !== '') {
+            $sid = $db->quote($subscriptionId);
+            $ownRes = $db->query("
+                SELECT id
+                FROM ev_registrations
+                WHERE package_subscription_id = '{$sid}'
+                  AND event_id = '{$eid}'
+                  AND deleted = 0
+                LIMIT 1
+            ");
+            $ownRegistration = $ownRes ? $db->fetchByAssoc($ownRes) : null;
+            $ownRegistrationId = (string) ($ownRegistration['id'] ?? '');
+            foreach ($seats as &$seat) {
+                if ($ownRegistrationId !== '' && (string) ($seat['registration_id'] ?? '') === $ownRegistrationId) {
+                    $seat['seat_status'] = 'Available';
+                }
+            }
+            unset($seat);
         }
 
         $layoutJson = '{"items":[]}';
@@ -67,6 +89,8 @@ class ev_EventSeatsViewSeatpicker extends SugarView
 
     <input type="hidden" id="picker_seats_data" value="<?php echo $seatsJson; ?>" />
     <input type="hidden" id="picker_layout_data" value="<?php echo $safeLayout; ?>" />
+    <input type="hidden" id="picker_return_mode" value="<?php echo htmlspecialchars($returnMode, ENT_QUOTES, 'UTF-8'); ?>" />
+    <input type="hidden" id="picker_event_id" value="<?php echo htmlspecialchars($eventId, ENT_QUOTES, 'UTF-8'); ?>" />
     <div style="border: 2px solid #cbd5e1; background: #ffffff; width: 900px; height: 520px; overflow: auto; border-radius: 4px;">
         <svg id="seatPickerCanvas" width="900" height="520"></svg>
     </div>
@@ -90,6 +114,8 @@ class ev_EventSeatsViewSeatpicker extends SugarView
     var svg = document.getElementById('seatPickerCanvas');
     var selectedSeats = [];
     var circleMap = {};
+    var returnMode = document.getElementById('picker_return_mode').value;
+    var pickerEventId = document.getElementById('picker_event_id').value;
 
     if (window.opener && !window.opener.closed) {
         var doc = window.opener.document;
@@ -100,6 +126,12 @@ class ev_EventSeatsViewSeatpicker extends SugarView
             preIds = existingCsvEl.value.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
         } else if (singleIdEl && singleIdEl.value) {
             preIds = [singleIdEl.value.trim()];
+        }
+        if (returnMode === 'package') {
+            preIds = Array.prototype.map.call(
+                doc.querySelectorAll('.seatbox[data-event="' + pickerEventId + '"]:checked'),
+                function (input) { return input.value; }
+            );
         }
         preIds.forEach(function(pid) {
             var match = seats.find(function(st) { return st.id === pid; });
@@ -232,11 +264,16 @@ class ev_EventSeatsViewSeatpicker extends SugarView
     };
 
     window.confirmSelectedSeats = function() {
-        if (selectedSeats.length === 0) {
+        if (selectedSeats.length === 0 && returnMode !== 'package') {
             alert('Please click at least one green seat on the map.');
             return;
         }
         if (window.opener && !window.opener.closed) {
+            if (returnMode === 'package' && typeof window.opener.setPackageEventSeats === 'function') {
+                window.opener.setPackageEventSeats(pickerEventId, selectedSeats);
+                window.close();
+                return;
+            }
             var doc = window.opener.document;
             var form = doc.forms['EditView'];
             var idField = doc.getElementById('event_seat_id') || (form && form.event_seat_id);

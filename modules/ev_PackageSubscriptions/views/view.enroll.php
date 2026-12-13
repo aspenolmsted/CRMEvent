@@ -60,7 +60,7 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
 
             $seats = array();
             $seatRes = $db->query("
-                SELECT es.id, es.name, es.section_name, es.seat_status,
+                SELECT es.id, es.name, es.section_name, es.seat_status, es.registration_id,
                        COALESCE(NULLIF(vs.seat_type, ''), 'Standard') AS seat_type
                 FROM ev_event_seats es
                 LEFT JOIN ev_venue_seats vs ON es.venue_seat_id = vs.id AND vs.deleted = 0
@@ -137,17 +137,70 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         return (string) $contact->id;
     }
 
-    private function processEnrollment(): string
+    private function resolveContact(): array
     {
-        $package = $this->loadPackage($this->cleanId($_POST['package_id'] ?? ''));
+        $contactId = $this->cleanId($_POST['contact_id'] ?? '');
+        if ($contactId !== '') {
+            $contact = BeanFactory::getBean('Contacts', $contactId);
+            if (!$contact || empty($contact->id)) {
+                throw new RuntimeException('The selected Contact could not be found.');
+            }
+
+            return array(
+                'id' => (string) $contact->id,
+                'first' => (string) ($contact->first_name ?? ''),
+                'last' => (string) ($contact->last_name ?? ''),
+                'email' => (string) ($contact->email1 ?? ''),
+            );
+        }
+
         $first = trim((string) ($_POST['first_name'] ?? ''));
         $last = trim((string) ($_POST['last_name'] ?? ''));
         $email = trim((string) ($_POST['email'] ?? ''));
         $phone = trim((string) ($_POST['phone'] ?? ''));
+        if ($first === '' || $last === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('Select a Contact or enter a valid name and email address for the subscriber.');
+        }
+
+        return array(
+            'id' => $this->findOrCreateContact($first, $last, $email, $phone),
+            'first' => $first,
+            'last' => $last,
+            'email' => $email,
+        );
+    }
+
+    private function processEnrollment(): string
+    {
+        global $app_list_strings;
+
+        $package = $this->loadPackage($this->cleanId($_POST['package_id'] ?? ''));
+        $subscriptionId = $this->cleanId($_POST['record'] ?? '');
+        $subscription = $subscriptionId !== '' ? BeanFactory::getBean('ev_PackageSubscriptions', $subscriptionId) : null;
+        if ($subscriptionId !== '' && (!$subscription || empty($subscription->id))) {
+            throw new RuntimeException('The Package Subscription could not be found.');
+        }
+        $isEdit = $subscription !== null;
         $status = ($_POST['status'] ?? '') === 'Pending' ? 'Pending' : 'Confirmed';
         $transactionId = trim((string) ($_POST['transaction_id'] ?? ''));
-        if ($first === '' || $last === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            throw new RuntimeException('Enter a valid name and email address for the subscriber.');
+        $paymentMethod = (string) ($_POST['payment_method'] ?? '');
+        if (!isset($app_list_strings['ev_payment_method_list'][$paymentMethod])) {
+            throw new RuntimeException('Choose a valid payment method.');
+        }
+        $existingRegistrations = array();
+        $existingRegistrationQuantities = array();
+        if ($isEdit) {
+            $db = DBManagerFactory::getInstance();
+            $sid = $db->quote($subscription->id);
+            $res = $db->query("
+                SELECT id, event_id, quantity
+                FROM ev_registrations
+                WHERE package_subscription_id = '{$sid}' AND deleted = 0
+            ");
+            while ($res && ($row = $db->fetchByAssoc($res))) {
+                $existingRegistrations[(string) $row['event_id']] = (string) $row['id'];
+                $existingRegistrationQuantities[(string) $row['event_id']] = (int) ($row['quantity'] ?? 0);
+            }
         }
 
         $plans = array();
@@ -168,7 +221,8 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                     if (!isset($event['types'][$typeId]) || $event['types'][$typeId]['seat_type'] !== 'Standard') {
                         throw new RuntimeException('Choose a package ticket type for ' . $event['name'] . '.');
                     }
-                    if ($event['capacity'] > 0 && $qty > $event['remaining']) {
+                    $available = $event['remaining'] + (int) ($existingRegistrationQuantities[$eventId] ?? 0);
+                    if ($event['capacity'] > 0 && $qty > $available) {
                         throw new RuntimeException('Not enough general admission tickets remain for ' . $event['name'] . '.');
                     }
                     $price = round((float) $event['types'][$typeId]['price'], 2);
@@ -185,7 +239,9 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                         throw new RuntimeException('A selected seat does not exist for ' . $event['name'] . '.');
                     }
                     $seat = $event['seats'][$seatId];
-                    if ($seat['seat_status'] !== 'Available') {
+                    $ownedBySubscription = isset($existingRegistrations[$eventId])
+                        && (string) ($seat['registration_id'] ?? '') === $existingRegistrations[$eventId];
+                    if ($seat['seat_status'] !== 'Available' && !$ownedBySubscription) {
                         throw new RuntimeException('Seat ' . $seat['name'] . ' is no longer available for ' . $event['name'] . '.');
                     }
                     $typeId = $this->cleanId($typeChoices[$seat['seat_type']] ?? '');
@@ -239,22 +295,26 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
             }
         }
 
-        $contactId = $this->findOrCreateContact($first, $last, $email, $phone);
-
-        $subscription = BeanFactory::newBean('ev_PackageSubscriptions');
+        $contact = $this->resolveContact();
+        $first = $contact['first'];
+        $last = $contact['last'];
+        $contactId = $contact['id'];
+        $grandTotal = array_sum(array_column($plans, 'total'));
+        $subscription = $subscription ?: BeanFactory::newBean('ev_PackageSubscriptions');
         $subscription->name = $package['name'] . ' - ' . $first . ' ' . $last;
         $subscription->package_id = $package['id'];
         $subscription->contact_id = $contactId;
         $subscription->subscription_status = $status;
         $subscription->quantity = $seatCount;
-        $subscription->amount_paid = 0;
+        $subscription->amount_paid = $status === 'Confirmed' ? round($grandTotal, 2) : 0;
+        $subscription->payment_method = $paymentMethod;
         $subscription->transaction_id = $transactionId;
         $subscription->payment_gateway = 'Staff';
         $subscription->selected_event_ids = json_encode(array_keys($plans));
         $subscription->save();
 
         $registrations = array();
-        $grandTotal = 0.0;
+        $savedEventIds = array();
         try {
             foreach ($plans as $eventId => $plan) {
                 $event = $plan['event'];
@@ -271,7 +331,9 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                 }
                 $summary = $isGa ? 'General Admission x ' . $seatCount : implode(', ', $labels);
 
-                $registration = BeanFactory::newBean('ev_Registrations');
+                $registration = isset($existingRegistrations[$eventId])
+                    ? BeanFactory::getBean('ev_Registrations', $existingRegistrations[$eventId])
+                    : BeanFactory::newBean('ev_Registrations');
                 $registration->name = $event['name'] . ' - ' . $first . ' ' . $last . ' (' . $summary . ')';
                 $registration->event_id = $eventId;
                 $registration->contact_id = $contactId;
@@ -279,6 +341,7 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                 $registration->ticket_type_id = count($usedTypes) === 1 ? (string) key($usedTypes) : '';
                 $registration->quantity = $seatCount;
                 $registration->amount_paid = $status === 'Confirmed' ? $plan['total'] : 0;
+                $registration->payment_method = $paymentMethod;
                 $registration->registration_status = $status;
                 $registration->badge_name = $first . ' ' . $last;
                 $registration->selected_seat_ids = json_encode($isGa ? array() : array_keys($plan['lines']));
@@ -288,21 +351,29 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                 $registration->payment_gateway = 'Staff';
                 $registration->save();
                 $registrations[] = $registration;
-                $grandTotal += $plan['total'];
+                $savedEventIds[$eventId] = true;
+            }
+            foreach ($existingRegistrations as $eventId => $registrationId) {
+                if (isset($savedEventIds[$eventId])) {
+                    continue;
+                }
+                $registration = BeanFactory::getBean('ev_Registrations', $registrationId);
+                if ($registration && !empty($registration->id)) {
+                    $registration->registration_status = 'Cancelled';
+                    $registration->selected_seat_ids = '[]';
+                    $registration->save();
+                }
             }
         } catch (Throwable $e) {
-            foreach ($registrations as $registration) {
-                $registration->registration_status = 'Cancelled';
-                $registration->save();
+            if (!$isEdit) {
+                foreach ($registrations as $registration) {
+                    $registration->registration_status = 'Cancelled';
+                    $registration->save();
+                }
+                $subscription->subscription_status = 'Cancelled';
+                $subscription->save();
             }
-            $subscription->subscription_status = 'Cancelled';
-            $subscription->save();
             throw $e;
-        }
-
-        if ($status === 'Confirmed') {
-            $subscription->amount_paid = round($grandTotal, 2);
-            $subscription->save();
         }
 
         return (string) $subscription->id;
@@ -310,8 +381,16 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
 
     public function display()
     {
+        global $app_list_strings;
+
         $db = DBManagerFactory::getInstance();
-        $packageId = $this->cleanId($_REQUEST['package_id'] ?? '');
+        $subscriptionId = $this->cleanId($_REQUEST['record'] ?? '');
+        $subscription = $subscriptionId !== '' ? BeanFactory::getBean('ev_PackageSubscriptions', $subscriptionId) : null;
+        if ($subscriptionId !== '' && (!$subscription || empty($subscription->id))) {
+            $subscription = null;
+            $subscriptionId = '';
+        }
+        $packageId = $this->cleanId($_REQUEST['package_id'] ?? ($subscription->package_id ?? ''));
         $packages = array();
         $res = $db->query("SELECT id, name FROM ev_packages WHERE status = 'Active' AND deleted = 0 ORDER BY name ASC");
         while ($res && ($row = $db->fetchByAssoc($res))) {
@@ -319,13 +398,16 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         }
 
         echo '<div style="padding:15px;max-width:1000px;">';
-        echo '<h2>Enroll Subscriber in a Package</h2>';
+        echo '<h2>' . ($subscriptionId !== '' ? 'Edit Package Subscription' : 'Enroll Subscriber in a Package') . '</h2>';
         if ($this->error !== '') {
             echo '<div style="background:#fee2e2;border:1px solid #fca5a5;padding:10px;margin-bottom:12px;">' . $this->h($this->error) . '</div>';
         }
 
         echo '<form method="get" action="index.php" style="margin-bottom:12px;">';
         echo '<input type="hidden" name="module" value="ev_PackageSubscriptions"><input type="hidden" name="action" value="Enroll">';
+        if ($subscriptionId !== '') {
+            echo '<input type="hidden" name="record" value="' . $this->h($subscriptionId) . '">';
+        }
         echo '<label><strong>Package</strong> <select name="package_id" onchange="this.form.submit()"><option value="">-- Select a package --</option>';
         foreach ($packages as $pkg) {
             echo '<option value="' . $this->h($pkg['id']) . '"' . ($pkg['id'] === $packageId ? ' selected' : '') . '>' . $this->h($pkg['name']) . '</option>';
@@ -345,18 +427,71 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         }
 
         $post = $_POST;
+        if (empty($post) && $subscription) {
+            $contact = BeanFactory::getBean('Contacts', (string) $subscription->contact_id);
+            $post = array(
+                'record' => (string) $subscription->id,
+                'contact_id' => (string) $subscription->contact_id,
+                'contact_name' => $contact && !empty($contact->id)
+                    ? trim((string) $contact->first_name . ' ' . (string) $contact->last_name)
+                    : '',
+                'first_name' => $contact ? (string) ($contact->first_name ?? '') : '',
+                'last_name' => $contact ? (string) ($contact->last_name ?? '') : '',
+                'email' => $contact ? (string) ($contact->email1 ?? '') : '',
+                'phone' => $contact ? (string) ($contact->phone_work ?? '') : '',
+                'status' => (string) $subscription->subscription_status,
+                'payment_method' => (string) $subscription->payment_method,
+                'transaction_id' => (string) $subscription->transaction_id,
+                'inc' => array(),
+                'ga' => array(),
+                'seats' => array(),
+                'tt' => array(),
+            );
+            $sid = $db->quote((string) $subscription->id);
+            $regRes = $db->query("
+                SELECT event_id, quantity, registration_status, ticket_type_id, selected_seat_ids, selected_ticket_type_map
+                FROM ev_registrations
+                WHERE package_subscription_id = '{$sid}' AND deleted = 0
+                  AND registration_status NOT IN ('Cancelled', 'Failed', 'Returned', 'Exchanged')
+            ");
+            while ($regRes && ($registration = $db->fetchByAssoc($regRes))) {
+                $eventId = (string) $registration['event_id'];
+                $post['inc'][$eventId] = '1';
+                $seatIds = json_decode(html_entity_decode((string) $registration['selected_seat_ids'], ENT_QUOTES, 'UTF-8'), true);
+                $post['seats'][$eventId] = is_array($seatIds) ? $seatIds : array();
+                $post['ga'][$eventId] = (int) ($registration['quantity'] ?? 0);
+                $typeMap = json_decode(html_entity_decode((string) $registration['selected_ticket_type_map'], ENT_QUOTES, 'UTF-8'), true);
+                if (($package['events'][$eventId]['general_admission'] ?? false) && !empty($registration['ticket_type_id'])) {
+                    $post['tt'][$eventId]['Standard'] = (string) $registration['ticket_type_id'];
+                }
+                if (is_array($typeMap)) {
+                    foreach ($package['events'][$eventId]['seats'] ?? array() as $seat) {
+                        $seatId = (string) ($seat['id'] ?? '');
+                        $seatType = (string) ($seat['seat_type'] ?? 'Standard');
+                        if ($seatId !== '' && !empty($typeMap[$seatId])) {
+                            $post['tt'][$eventId][$seatType] = $typeMap[$seatId];
+                        }
+                    }
+                }
+            }
+        }
         $val = function (string $key, string $default = '') use ($post): string {
             return $this->h($post[$key] ?? $default);
         };
 
-        echo '<form method="post" action="index.php?module=ev_PackageSubscriptions&action=Enroll&package_id=' . $this->h($packageId) . '" id="enrollForm">';
+        echo '<form method="post" action="index.php?module=ev_PackageSubscriptions&action=Enroll&package_id=' . $this->h($packageId) . '" id="enrollForm" name="enrollForm">';
         echo '<input type="hidden" name="do" value="enroll"><input type="hidden" name="package_id" value="' . $this->h($packageId) . '">';
+        if ($subscriptionId !== '') {
+            echo '<input type="hidden" name="record" value="' . $this->h($subscriptionId) . '">';
+        }
         echo '<h3>Subscriber</h3><table cellpadding="4">';
-        echo '<tr><td>First name *</td><td><input name="first_name" value="' . $val('first_name') . '" required></td>';
-        echo '<td>Last name *</td><td><input name="last_name" value="' . $val('last_name') . '" required></td></tr>';
-        echo '<tr><td>Email *</td><td><input type="email" name="email" value="' . $val('email') . '" required></td>';
+        echo '<tr><td>Existing Contact</td><td colspan="3"><input type="text" name="contact_name" id="contact_name" value="' . $val('contact_name') . '" readonly style="width:280px;" placeholder="Select a Contact"><input type="hidden" name="contact_id" id="contact_id" value="' . $val('contact_id') . '">';
+        echo ' <button type="button" class="button" onclick="openSubscriberContactPopup()">Select Contact</button> <button type="button" class="button" onclick="clearSubscriberContact()">Clear</button></td></tr>';
+        echo '<tr><td>First name *</td><td><input name="first_name" value="' . $val('first_name') . '"></td>';
+        echo '<td>Last name *</td><td><input name="last_name" value="' . $val('last_name') . '"></td></tr>';
+        echo '<tr><td>Email *</td><td><input type="email" name="email" value="' . $val('email') . '"></td>';
         echo '<td>Phone</td><td><input name="phone" value="' . $val('phone') . '"></td></tr></table>';
-        echo '<p style="color:#64748b;font-size:12px;">An existing Contact with this email is reused; otherwise a new Contact is created.</p>';
+        echo '<p style="color:#64748b;font-size:12px;">Select an existing Contact, or enter a name and email to create one. An existing Contact with the entered email is reused.</p>';
 
         echo '<h3>Events</h3><p style="color:#64748b;font-size:12px;">Choose the same number of seats (or tickets) for every included event.';
         if ((int) ($package['minimum_programs'] ?? 0) > 0) {
@@ -364,6 +499,18 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                 . ' distinct programs and only one event from each program.';
         }
         echo '</p>';
+        $ownedRegistrationIds = array();
+        if ($subscriptionId !== '') {
+            $sid = $db->quote($subscriptionId);
+            $ownedRes = $db->query("
+                SELECT id
+                FROM ev_registrations
+                WHERE package_subscription_id = '{$sid}' AND deleted = 0
+            ");
+            while ($ownedRes && ($owned = $db->fetchByAssoc($ownedRes))) {
+                $ownedRegistrationIds[(string) $owned['id']] = true;
+            }
+        }
         foreach ($package['events'] as $eventId => $event) {
             $included = $event['required'] || !empty($post['inc'][$eventId]);
             echo '<fieldset style="border:1px solid #cbd5e1;padding:10px;margin-bottom:12px;"><legend><strong>' . $this->h($event['name']) . '</strong> ';
@@ -402,10 +549,12 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                 echo '<span style="color:#64748b;">(no seating chart)</span></div>';
             } else {
                 $chosen = array_map('strval', (array) ($post['seats'][$eventId] ?? array()));
+                echo '<p><button type="button" class="button" onclick="openPackageSeatMap(\'' . $this->h($eventId) . '\',\'' . $this->h($event['name']) . '\')">Select Seats from Map</button></p>';
                 echo '<div style="max-height:220px;overflow:auto;border:1px solid #e2e8f0;padding:6px;">';
                 $currentSection = null;
                 foreach ($event['seats'] as $seat) {
-                    if ($seat['seat_status'] !== 'Available') {
+                    $ownedSeat = !empty($ownedRegistrationIds[(string) ($seat['registration_id'] ?? '')]);
+                    if ($seat['seat_status'] !== 'Available' && !$ownedSeat) {
                         continue;
                     }
                     $section = (string) $seat['section_name'];
@@ -424,12 +573,60 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         $status = $post['status'] ?? 'Confirmed';
         echo '<h3>Status</h3><p><label><input type="radio" name="status" value="Confirmed"' . ($status !== 'Pending' ? ' checked' : '') . '> Confirmed (payment received / comp &mdash; seats are sold, amount recorded as paid)</label><br>';
         echo '<label><input type="radio" name="status" value="Pending"' . ($status === 'Pending' ? ' checked' : '') . '> Pending (seats held until you confirm payment)</label></p>';
+        echo '<p><label>Payment Method: <select name="payment_method" required>';
+        $paymentMethod = $post['payment_method'] ?? 'Credit Card';
+        foreach ($app_list_strings['ev_payment_method_list'] as $value => $label) {
+            echo '<option value="' . $this->h($value) . '"' . ($paymentMethod === $value ? ' selected' : '') . '>' . $this->h($label) . '</option>';
+        }
+        echo '</select></label></p>';
         echo '<p>Transaction / reference: <input name="transaction_id" value="' . $val('transaction_id') . '"></p>';
-        echo '<p><input type="submit" class="button primary" value="Enroll Subscriber"> <a href="index.php?module=ev_PackageSubscriptions&action=index">Cancel</a></p>';
+        echo '<p><input type="submit" class="button primary" value="' . ($subscriptionId !== '' ? 'Save Package Subscription' : 'Enroll Subscriber') . '"> <a href="index.php?module=ev_PackageSubscriptions&action=index">Cancel</a></p>';
         echo '</form></div>';
         echo <<<'HTML'
 <script>
 (function () {
+    window.openSubscriberContactPopup = function () {
+        open_popup(
+            'Contacts',
+            800,
+            600,
+            '',
+            true,
+            false,
+            {
+                call_back_function: 'set_return',
+                form_name: 'enrollForm',
+                field_to_name_array: {
+                    id: 'contact_id',
+                    name: 'contact_name'
+                }
+            },
+            'single',
+            true
+        );
+    };
+    window.clearSubscriberContact = function () {
+        document.getElementById('contact_id').value = '';
+        document.getElementById('contact_name').value = '';
+    };
+    window.openPackageSeatMap = function (eventId) {
+        var recordField = document.forms['enrollForm'].record;
+        var subscriptionId = recordField ? recordField.value : '';
+        window.open(
+            'index.php?module=ev_EventSeats&action=seatpicker&event_id=' + encodeURIComponent(eventId)
+                + '&return_mode=package&subscription_id=' + encodeURIComponent(subscriptionId),
+            'PackageSeatPicker_' + eventId,
+            'width=960,height=680,scrollbars=yes'
+        );
+    };
+    window.setPackageEventSeats = function (eventId, seats) {
+        var selected = {};
+        seats.forEach(function (seat) { selected[seat.id] = true; });
+        document.querySelectorAll('.seatbox[data-event="' + eventId + '"]').forEach(function (box) {
+            box.checked = !!selected[box.value];
+        });
+        refresh();
+    };
     function refresh() {
         document.querySelectorAll('.seatcount').forEach(function (el) {
             el.textContent = document.querySelectorAll('.seatbox[data-event="' + el.dataset.event + '"]:checked').length;

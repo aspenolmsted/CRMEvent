@@ -1,6 +1,6 @@
 # CRMEvent — Event Ticketing, Registration & Interactive Venue Seating for SuiteCRM & Joomla / WordPress
 
-**Version:** 2.2.12 (Joomla component) / 1.0.24 (SuiteCRM package)
+**Version:** 2.2.12 (Joomla component) / 1.0.29 (SuiteCRM package)
 **Author:** Aspen Olmsted ([alliance.biz](https://alliance.biz))  
 **Compatibility:** SuiteCRM 7.x / 8.x (SugarCRM 6.5 – 8.x CE) & Joomla 4.x / 5.x  
 
@@ -72,6 +72,14 @@ On a Program's **Events** subpanel, select **Create Event Series** to create one
 Create a package in SuiteCRM **Event Packages**, then add event rows in its **Package Events** subpanel and mark each event required or optional. A package must have at least one required event. Set **Minimum Distinct Programs** to `0` to disable the program rule, or to a positive number to require that many different programs. When enabled, every required or optional event selected by a subscriber must have a program and only one event from each program may be selected. The rule is enforced in Joomla and in SuiteCRM staff enrollment. The Joomla **Event Packages** view lists active packages; patrons select seats for every required event and may skip optional events. They choose the same number of seats for each selected event, while seat locations can differ. The package price is the sum of the selected event ticket prices.
 
 Package checkout creates an `ev_PackageSubscriptions` record and one standard `ev_Registrations` record for each selected event. Each child registration retains the existing per-event seat reservation, check-in, exchange, and ticket-donation behavior. A package map overlays event availability when the events share the same venue and layout; otherwise patrons can switch between individual event maps. Logged-in patrons can open their subscription maps from **My Tickets** using the Joomla account email associated with the SuiteCRM Contact.
+
+Staff can find subscriptions under **Package Subscriptions** in SuiteCRM navigation. If it is hidden on an existing installation, enable the module in the administrator's **Display Modules and Subpanels** settings and ensure staff have the appropriate module access.
+
+Registrations and package subscriptions have a **Payment Method** dropdown with the same choices and Credit Card default as CRMFund. Staff enrollment copies the selected method to the subscription and its event registrations. The default does not establish how payment was actually made; review existing records and select the correct method, especially for free or pending orders. CRMEvent maintains its own dropdown list so CRMFund is not required.
+
+Joomla and WordPress explicitly set **Payment Method** to **Credit Card** on new registrations, subscriptions, and exchange registrations, including free and offline orders; this value does not confirm that a card was charged.
+
+After installing this update, run **Quick Repair and Rebuild** and apply the generated database changes to add the payment method fields.
 
 After installing SuiteCRM package v1.0.14, run **Quick Repair and Rebuild** to create the Programs module, package minimum-program field, and event Program relationship. The Joomla component is v2.2.12; add a Joomla menu item for `com_crmevent`, view `packages`, to provide a direct package-list link.
 
@@ -173,4 +181,6 @@ See [wordpress/README.md](wordpress/README.md) for the required SuiteCRM API per
 ## Ticket type channels and staff enrollment
 
 - Ticket types have **Include in Single Tickets** and **Include in Packages** checkboxes that filter the Joomla single-ticket and package screens and the staff registration form. Exchanges use the channels of the ticket's original type. Run Quick Repair and Rebuild after installing.
-- **Package Subscriptions > Enroll Subscriber** lets staff enroll a contact in a package, choose seats per event (or GA quantity), and choose Confirmed or Pending. Each event gets a normal registration.
+- **Package Subscriptions > Enroll Subscriber** and the subscription Edit action use the package-aware editor. Staff can select an existing Contact or create one by email, choose each seated event's seats from the visual map (or enter a GA quantity), and set Confirmed or Pending. Each event remains a normal registration, and editing a subscription updates its existing registrations rather than duplicating them.
+- The installer adds a **CRMEvent** Module Menu Filter containing Programs, Events, Packages, Package Subscriptions, Registrations, Ticket Types, Venues, and Event Seats. CRMEvent modules are removed from other menu filters during installation so their navigation is consolidated under CRMEvent.
+- When CRMBI is already installed, the CRMEvent installer copies the native `.lgx` reports from `modules/ev_PackageSubscriptions/crmbi_reports` into CRMBI and creates their report records. The package includes event sales with sale-date, sale-amount, and Program filters; package sales with a sale-amount range; and a combined sales dashboard. Installation is idempotent; reinstalls refresh CRMEvent-managed files but preserve reports whose `SavedBy` ownership was changed from `CRMEvent`.

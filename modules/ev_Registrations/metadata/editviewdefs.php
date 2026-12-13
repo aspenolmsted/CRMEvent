@@ -37,6 +37,7 @@ $viewdefs['ev_Registrations']['EditView'] = [
             ],
             ['contact_name', 'purchased_by_contact_name'],
             ['registration_status', 'amount_paid'],
+            ['payment_method'],
             ['badge_name', 'transaction_id'],
             ['checked_in_at', 'assigned_user_name'],
             ['dietary_restrictions'],

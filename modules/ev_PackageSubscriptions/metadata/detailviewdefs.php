@@ -13,6 +13,7 @@ $viewdefs['ev_PackageSubscriptions']['DetailView'] = [
             ['name', 'subscription_status'],
             ['package_name', 'contact_name'],
             ['quantity', 'amount_paid'],
+            ['payment_method'],
             ['transaction_id', 'payment_gateway'],
             ['selected_event_ids'],
         ],

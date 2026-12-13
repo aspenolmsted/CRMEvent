@@ -21,8 +21,21 @@ $app_list_strings['moduleListSingular']['ev_Registrations'] = 'Registration';
 $app_list_strings['moduleListSingular']['ev_Packages'] = 'Event Package';
 $app_list_strings['moduleListSingular']['ev_PackageEvents'] = 'Package Event';
 $app_list_strings['moduleListSingular']['ev_PackageSubscriptions'] = 'Package Subscription';
+$app_strings['LBL_GROUPTAB_CRMEVENT'] = 'CRMEvent';
 
 $app_list_strings['pdf_template_type_dom']['ev_Registrations'] = 'Event Order Confirmations and Tickets';
+
+$app_list_strings['ev_payment_method_list'] = [
+    'Credit Card' => 'Credit Card',
+    'ACH' => 'ACH / Bank Transfer',
+    'Check' => 'Check',
+    'Cash' => 'Cash',
+    'Split Tender' => 'Split Tender',
+    'In-Kind' => 'In-Kind / Ticket Donation',
+    'DAF' => 'Donor-Advised Fund (DAF)',
+    'Stock' => 'Stock / Securities',
+    'Wire' => 'Wire Transfer',
+];
 
 $app_list_strings['ev_package_status_dom'] = [
     'Active' => 'Active',
