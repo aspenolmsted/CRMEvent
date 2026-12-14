@@ -10,4 +10,9 @@ class ev_PackageSubscriptionsController extends SugarController
     {
         $this->view = 'enroll';
     }
+
+    public function action_FeeSettings()
+    {
+        $this->view = 'feesettings';
+    }
 }

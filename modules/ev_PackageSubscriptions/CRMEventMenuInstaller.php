@@ -20,10 +20,42 @@ class CRMEventMenuInstaller
 
     public static function install(): string
     {
-        $tabStructure = self::loadTabStructure();
+        $tabStructure = self::filterTabStructure(self::loadTabStructure());
+
+        $file = 'custom/include/tabConfig.php';
+        if (function_exists('create_custom_directory')) {
+            $file = create_custom_directory('include/tabConfig.php');
+        } else {
+            $directory = dirname($file);
+            if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
+                throw new RuntimeException('Unable to create the SuiteCRM tab configuration directory.');
+            }
+        }
+
+        $contents = "<?php\n\n"
+            . "if (!class_exists('CRMEventMenuInstaller', false)) {\n"
+            . "    require_once 'modules/ev_PackageSubscriptions/CRMEventMenuInstaller.php';\n"
+            . "}\n"
+            . "\$crmeventCurrentTabStructure = \$GLOBALS['tabStructure'] ?? array();\n"
+            . "\$crmeventSavedTabStructure = " . var_export($tabStructure, true) . ";\n"
+            . "\$GLOBALS['tabStructure'] = CRMEventMenuInstaller::filterTabStructure(array_replace(\$crmeventCurrentTabStructure, \$crmeventSavedTabStructure));\n";
+        if (file_put_contents($file, $contents, LOCK_EX) === false) {
+            throw new RuntimeException('Unable to write the CRMEvent module menu filter.');
+        }
+
+        $GLOBALS['tabStructure'] = $tabStructure;
+        if (function_exists('sugar_cache_clear')) {
+            sugar_cache_clear('app_strings.en_us');
+        }
+
+        return 'CRMEvent module menu filter installed with ' . count(self::MODULES) . ' modules; duplicate global tabs were removed.';
+    }
+
+    public static function filterTabStructure(array $tabStructure): array
+    {
         $eventModules = array_flip(self::MODULES);
 
-        foreach ($tabStructure as $label => &$group) {
+        foreach ($tabStructure as &$group) {
             if (!is_array($group) || empty($group['modules']) || !is_array($group['modules'])) {
                 continue;
             }
@@ -41,37 +73,7 @@ class CRMEventMenuInstaller
             'modules' => self::MODULES,
         );
 
-        $tabStructure = array_filter(
-            $tabStructure,
-            static function (array $group, string $label): bool {
-                return $label === self::GROUP_LABEL || !empty($group['modules']);
-            },
-            ARRAY_FILTER_USE_BOTH
-        );
-
-        $file = 'custom/include/tabConfig.php';
-        if (function_exists('create_custom_directory')) {
-            $file = create_custom_directory('include/tabConfig.php');
-        } else {
-            $directory = dirname($file);
-            if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
-                throw new RuntimeException('Unable to create the SuiteCRM tab configuration directory.');
-            }
-        }
-
-        $contents = "<?php\n\n\$GLOBALS['tabStructure'] = "
-            . var_export($tabStructure, true)
-            . ";\n";
-        if (file_put_contents($file, $contents, LOCK_EX) === false) {
-            throw new RuntimeException('Unable to write the CRMEvent module menu filter.');
-        }
-
-        $GLOBALS['tabStructure'] = $tabStructure;
-        if (function_exists('sugar_cache_clear')) {
-            sugar_cache_clear('app_strings.en_us');
-        }
-
-        return 'CRMEvent module menu filter installed with ' . count(self::MODULES) . ' modules; duplicate global tabs were removed.';
+        return $tabStructure;
     }
 
     private static function loadTabStructure(): array

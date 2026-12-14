@@ -42,7 +42,7 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
     {
         $db = DBManagerFactory::getInstance();
         $pid = $db->quote($packageId);
-        $pkgRes = $db->query("SELECT id, name, minimum_programs FROM ev_packages WHERE id = '{$pid}' AND deleted = 0");
+        $pkgRes = $db->query("SELECT id, name, minimum_programs, exclude_fees FROM ev_packages WHERE id = '{$pid}' AND deleted = 0");
         $package = $pkgRes ? $db->fetchByAssoc($pkgRes) : null;
         if (!$package) {
             throw new RuntimeException('Package not found.');
@@ -107,6 +107,7 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
             'id' => (string) $package['id'],
             'name' => (string) $package['name'],
             'minimum_programs' => max(0, (int) ($package['minimum_programs'] ?? 0)),
+            'exclude_fees' => !empty($package['exclude_fees']),
             'events' => $events,
         );
     }
@@ -299,13 +300,20 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         $first = $contact['first'];
         $last = $contact['last'];
         $contactId = $contact['id'];
-        $grandTotal = array_sum(array_column($plans, 'total'));
+        require_once 'modules/ev_PackageSubscriptions/CRMEventFees.php';
+        $subtotal = array_sum(array_column($plans, 'total'));
+        $fee = $isEdit
+            ? (float) ($subscription->checkout_fee ?? 0)
+            : CRMEventFees::amount(CRMEventFees::forPurchase(CRMEventFees::settings(), 'package', !empty($package['exclude_fees'])), $subtotal, $seatCount);
+        $grandTotal = round($subtotal + $fee, 2);
         $subscription = $subscription ?: BeanFactory::newBean('ev_PackageSubscriptions');
         $subscription->name = $package['name'] . ' - ' . $first . ' ' . $last;
         $subscription->package_id = $package['id'];
         $subscription->contact_id = $contactId;
         $subscription->subscription_status = $status;
         $subscription->quantity = $seatCount;
+        $subscription->checkout_fee = $fee;
+        $subscription->checkout_total = $grandTotal;
         $subscription->amount_paid = $status === 'Confirmed' ? round($grandTotal, 2) : 0;
         $subscription->payment_method = $paymentMethod;
         $subscription->transaction_id = $transactionId;
@@ -580,8 +588,24 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         }
         echo '</select></label></p>';
         echo '<p>Transaction / reference: <input name="transaction_id" value="' . $val('transaction_id') . '"></p>';
+        echo '<p id="crmevent-package-quote" role="status"></p>';
         echo '<p><input type="submit" class="button primary" value="' . ($subscriptionId !== '' ? 'Save Package Subscription' : 'Enroll Subscriber') . '"> <a href="index.php?module=ev_PackageSubscriptions&action=index">Cancel</a></p>';
         echo '</form></div>';
+        require_once 'modules/ev_PackageSubscriptions/CRMEventFees.php';
+        $quoteEvents = array();
+        foreach ($package['events'] as $eventId => $event) {
+            $quoteEvents[$eventId] = array(
+                'required' => $event['required'],
+                'general_admission' => $event['general_admission'],
+                'types' => $event['types'],
+                'seats' => $event['seats'],
+            );
+        }
+        echo '<script>var crmeventQuoteData = ' . json_encode(array(
+            'events' => $quoteEvents,
+            'fees' => CRMEventFees::forPurchase(CRMEventFees::settings(), 'package', !empty($package['exclude_fees'])),
+            'existingFee' => $subscription ? (float) ($subscription->checkout_fee ?? 0) : null,
+        ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
         echo <<<'HTML'
 <script>
 (function () {
@@ -631,8 +655,51 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         document.querySelectorAll('.seatcount').forEach(function (el) {
             el.textContent = document.querySelectorAll('.seatbox[data-event="' + el.dataset.event + '"]:checked').length;
         });
+        var form = document.forms.enrollForm;
+        var total = 0;
+        var quantity = null;
+        var valid = true;
+        Object.keys(crmeventQuoteData.events).forEach(function (eventId) {
+            var event = crmeventQuoteData.events[eventId];
+            var include = form.elements['inc[' + eventId + ']'];
+            if (!event.required && (!include || !include.checked)) return;
+            var selected = [];
+            if (event.general_admission) {
+                var ga = form.elements['ga[' + eventId + ']'];
+                var count = Math.max(0, parseInt(ga && ga.value, 10) || 0);
+                for (var i = 0; i < count; i++) selected.push('Standard');
+            } else {
+                document.querySelectorAll('.seatbox').forEach(function (box) {
+                    if (box.dataset.event === eventId && box.checked && event.seats[box.value]) {
+                        selected.push(event.seats[box.value].seat_type);
+                    }
+                });
+            }
+            if (!selected.length) { if (event.required) valid = false; return; }
+            if (quantity !== null && quantity !== selected.length) valid = false;
+            quantity = selected.length;
+            selected.forEach(function (seatType) {
+                var choice = form.elements['tt[' + eventId + '][' + seatType + ']'];
+                var type = choice && event.types[choice.value];
+                if (!type) { valid = false; return; }
+                total += Math.round(Number(type.price) * 100 + 1e-8) / 100;
+            });
+        });
+        var output = document.getElementById('crmevent-package-quote');
+        if (!valid || quantity === null) {
+            output.textContent = 'Select valid tickets for each required event to see the total.';
+            return;
+        }
+        var settings = crmeventQuoteData.fees;
+        var fee = crmeventQuoteData.existingFee;
+        if (fee === null) {
+            fee = (Math.round((settings.ticket.type === 'percent' ? total * settings.ticket.value / 100 : quantity * settings.ticket.value) * 100 + 1e-8)
+                + Math.round((settings.transaction.type === 'percent' ? total * settings.transaction.value / 100 : settings.transaction.value) * 100 + 1e-8)) / 100;
+        }
+        output.textContent = 'Total: ' + (total + fee).toFixed(2) + ' (fees: ' + fee.toFixed(2) + ').';
     }
-    document.querySelectorAll('.seatbox').forEach(function (box) { box.addEventListener('change', refresh); });
+    document.forms.enrollForm.addEventListener('change', refresh);
+    document.forms.enrollForm.addEventListener('input', refresh);
     refresh();
 })();
 </script>

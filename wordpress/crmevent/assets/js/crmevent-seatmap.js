@@ -548,8 +548,18 @@ document.addEventListener('DOMContentLoaded', function() {
             var seat = seatById.get(id);
             var seatType = seat && seat.seat_type ? String(seat.seat_type) : 'Standard';
             var ticketType = getSelectedTicketType(seatType);
-            return total + (ticketType ? (Number(ticketType.price) || 0) : 0);
+            return total + (ticketType ? Math.round((Number(ticketType.price) || 0) * 100 + 1e-8) / 100 : 0);
         }, 0);
+        var feeSettings = mapData.fee_settings || {};
+        var ticketFee = feeSettings.ticket || {type: 'fixed', value: 0};
+        var transactionFee = feeSettings.transaction || {type: 'fixed', value: 0};
+        var fee = idsArr.length ? (
+            Math.round((ticketFee.type === 'percent' ? currentTotal * Number(ticketFee.value) / 100 : idsArr.length * Number(ticketFee.value)) * 100 + 1e-8)
+            + Math.round((transactionFee.type === 'percent' ? currentTotal * Number(transactionFee.value) / 100 : Number(transactionFee.value)) * 100 + 1e-8)
+        ) / 100 : 0;
+        document.getElementById('crmevent-fee').textContent = '$' + fee.toFixed(2);
+        currentTotal = Math.round(currentTotal * 100 + 1e-8) / 100 + fee;
+        document.getElementById('crmevent-expected-total').value = currentTotal.toFixed(2);
         var ticketTypeIds = getTicketTypeIdsBySeatType(idsArr);
         var allSeatsPriced = idsArr.every(function(id) {
             return seatMatchesTicketType(seatById.get(id));
@@ -578,7 +588,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     var s = seatById.get(id) || { name: id };
                     var seatType = s.seat_type || 'Standard';
                     var ticketType = getSelectedTicketType(seatType);
-                    var seatPrice = ticketType ? (Number(ticketType.price) || 0) : 0;
+                    var seatPrice = ticketType ? Math.round((Number(ticketType.price) || 0) * 100 + 1e-8) / 100 : 0;
                     var li = document.createElement('li');
                     li.className = 'list-group-item d-flex justify-content-between align-items-center px-0 py-1 small';
 

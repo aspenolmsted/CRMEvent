@@ -85,6 +85,23 @@ $dictionary['ev_PackageSubscriptions'] = [
             'len' => '26,6',
             'default' => '0.000000',
         ],
+        'checkout_fee' => [
+            'name' => 'checkout_fee',
+            'vname' => 'LBL_CHECKOUT_FEE',
+            'type' => 'currency',
+            'dbType' => 'decimal',
+            'len' => '26,6',
+            'default' => '0.000000',
+        ],
+        'checkout_total' => [
+            'name' => 'checkout_total',
+            'vname' => 'LBL_CHECKOUT_TOTAL',
+            'type' => 'currency',
+            'dbType' => 'decimal',
+            'len' => '26,6',
+            'isnull' => true,
+            'default' => null,
+        ],
         'payment_method' => [
             'name' => 'payment_method',
             'vname' => 'LBL_PAYMENT_METHOD',

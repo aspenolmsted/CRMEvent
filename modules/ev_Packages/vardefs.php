@@ -25,6 +25,12 @@ $dictionary['ev_Packages'] = [
             'min' => 0,
             'comments' => 'Minimum number of distinct programs required in a subscriber selection. Zero disables this rule.',
         ],
+        'exclude_fees' => [
+            'name' => 'exclude_fees',
+            'vname' => 'LBL_EXCLUDE_FEES',
+            'type' => 'bool',
+            'default' => 0,
+        ],
         'ev_package_events' => [
             'name' => 'ev_package_events',
             'type' => 'link',

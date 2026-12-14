@@ -8,6 +8,7 @@ defined('ABSPATH') || exit;
 
 return array(
     'COM_CRMEVENT' => 'CRMEvent',
+    'COM_CRMEVENT_FEES' => 'Fees',
     'COM_CRMEVENT_PACKAGES' => 'Event Packages',
     'COM_CRMEVENT_NO_PACKAGES' => 'No event packages are currently available.',
     'COM_CRMEVENT_REQUIRED' => 'required',

@@ -88,6 +88,10 @@ class RegistrationController extends BaseController
 
             $registrationId = (string) $pending['registration_id'];
             $totalAmount    = (float) $pending['total_amount'];
+            $expectedTotal = trim($input->getString('expected_total', ''));
+            if (!is_numeric($expectedTotal) || (int) round((float) $expectedTotal * 100) !== (int) round($totalAmount * 100)) {
+                throw new \RuntimeException('The price or fees changed. Please review the updated total and try again.');
+            }
             $requiresCharge = !empty($pending['requires_charge']);
             $txRef          = '';
 
@@ -98,7 +102,6 @@ class RegistrationController extends BaseController
                 $returnUrl = Uri::base() . 'index.php?option=com_crmevent&task=registration.paypalReturn'
                     . '&registration_id=' . urlencode($registrationId)
                     . '&event_id=' . urlencode($eventId)
-                    . '&amount=' . urlencode(number_format($totalAmount, 2, '.', ''))
                     . '&callback_token=' . urlencode($callbackToken);
                 $cancelUrl = Uri::base() . 'index.php?option=com_crmevent&task=registration.paypalCancel'
                     . '&registration_id=' . urlencode($registrationId)
@@ -179,8 +182,15 @@ class RegistrationController extends BaseController
         $client = new SuiteCrmClient();
 
         try {
+            $amount = $client->getRegistrationPaymentAmount($registrationId);
+        } catch (\Throwable $e) {
+            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_PAYPAL_FAILED') . ' ' . $e->getMessage(), 'error');
+            $this->setRedirect($redirectUrl);
+            return false;
+        }
+
+        try {
             $params     = ComponentHelper::getParams('com_crmevent');
-            $amount     = (float) $input->getFloat('amount', $input->getFloat('amt', 0.0));
             $currentUrl = Uri::getInstance()->toString();
 
             $paymentService = new PaymentGatewayService();
@@ -315,6 +325,10 @@ class RegistrationController extends BaseController
             ));
 
             $totalAmount = (float) $pending['total_amount'];
+            $expectedTotal = trim($input->getString('expected_total', ''));
+            if (!is_numeric($expectedTotal) || (int) round((float) $expectedTotal * 100) !== (int) round($totalAmount * 100)) {
+                throw new \RuntimeException('The price or fees changed. Please review the updated total and try again.');
+            }
             $txRef = '';
             if (!empty($pending['requires_charge']) && $totalAmount > 0) {
                 $params = ComponentHelper::getParams('com_crmevent');

@@ -43,6 +43,7 @@ $crmeventPackageId = (string) ($crmeventPackage['id'] ?? '');
 $crmeventEvents = array_values(array_filter($crmeventPackage['events'] ?? array(), 'is_array'));
 $crmeventPayload = array(
     'events' => $crmeventEvents,
+    'fee_settings' => $crmeventPackage['fee_settings'] ?? array(),
     'minimum_programs' => max(0, (int) ($crmeventPackage['minimum_programs'] ?? 0)),
     'overlay_eligible' => !empty($crmeventPackage['overlay_eligible']),
     'subscriber_view' => !empty($this->isSubscriberView),
@@ -185,6 +186,8 @@ unset($crmeventEventData);
                         <input type="hidden" name="ticket_types_by_event" id="crmevent-package-types-json" value="{}">
                         <input type="hidden" name="ga_quantities_by_event" id="crmevent-package-ga-json" value="{}">
                         <input type="hidden" name="payment_method_token" id="crmevent-package-payment-token" value="">
+                        <input type="hidden" name="expected_total" id="crmevent-package-expected-total" value="">
+                        <div class="d-flex justify-content-between"><span><?php echo esc_html(Text::_('COM_CRMEVENT_FEES')); ?></span><span id="crmevent-package-fee">$0.00</span></div>
                         <div class="d-flex justify-content-between align-items-center border-top pt-3 mb-3">
                             <span class="fw-semibold"><?php echo esc_html(Text::_('COM_CRMEVENT_TOTAL')); ?></span>
                             <span class="fs-5 fw-bold" id="crmevent-package-total">$0.00</span>

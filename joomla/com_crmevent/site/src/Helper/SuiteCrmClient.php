@@ -27,6 +27,29 @@ class SuiteCrmClient
         return $this->params;
     }
 
+    private function checkoutFee(array $settings, float $subtotal, int $quantity): float
+    {
+        if ($quantity < 1) {
+            return 0.0;
+        }
+        $fees = array();
+        foreach (array('ticket', 'transaction') as $basis) {
+            $fee = $settings[$basis] ?? array('type' => 'fixed', 'value' => 0);
+            if (!is_array($fee) || !in_array($fee['type'] ?? null, array('fixed', 'percent'), true)
+                || !isset($fee['value']) || !is_numeric($fee['value'])
+                || !is_finite((float) $fee['value']) || (float) $fee['value'] < 0) {
+                throw new \RuntimeException('Invalid CRMEvent ' . $basis . ' fee configuration.');
+            }
+            $fees[$basis] = $fee;
+        }
+        return round($fees['ticket']['type'] === 'percent'
+            ? $subtotal * (float) $fees['ticket']['value'] / 100
+            : $quantity * (float) $fees['ticket']['value'], 2)
+            + round($fees['transaction']['type'] === 'percent'
+                ? $subtotal * (float) $fees['transaction']['value'] / 100
+                : (float) $fees['transaction']['value'], 2);
+    }
+
     private function getBaseUrl(): string
     {
         $rawUrl = trim((string) $this->params->get('suitecrm_url', ''));
@@ -211,7 +234,7 @@ class SuiteCrmClient
 
         $rows = $this->getEntryList('ev_Registrations', "ev_registrations.id = '{$id}'", array(
             'id', 'name', 'event_id', 'contact_id', 'purchased_by_contact_id', 'package_subscription_id', 'ticket_type_id', 'registration_status',
-            'quantity', 'amount_paid', 'donation_amount', 'transaction_id', 'checkin_token',
+            'quantity', 'amount_paid', 'checkout_total', 'donation_amount', 'transaction_id', 'checkin_token',
             'checked_in_at', 'selected_seat_ids', 'selected_ticket_type_map',
             'selected_ticket_price_map', 'assigned_seats_summary', 'ticket_action_data',
             'ticket_action_history', 'payment_gateway',
@@ -491,7 +514,7 @@ class SuiteCrmClient
         $rows = $this->getEntryList(
             'ev_Packages',
             "ev_packages.id = '{$id}'{$statusFilter}",
-            array('id', 'name', 'description', 'status', 'minimum_programs')
+            array('id', 'name', 'description', 'status', 'minimum_programs', 'exclude_fees')
         );
         if (empty($rows)) {
             throw new \RuntimeException('This package is not available.');
@@ -533,6 +556,7 @@ class SuiteCrmClient
             $eventRow['layout'] = $map['layout'] ?? array();
             $eventRow['seats'] = $map['seats'] ?? array();
             $eventRow['ticket_types'] = $map['ticket_types'] ?? array();
+            $eventRow['fee_settings'] = $map['package_fee_settings'] ?? $map['fee_settings'] ?? array();
             $eventRow['program_id'] = (string) ($eventRow['event']['program_id_c'] ?? '');
             $eventRow['program_name'] = (string) ($eventRow['event']['program_name_c'] ?? '');
             $eventRow['general_admission'] = trim((string) ($eventRow['event']['venue_id_c'] ?? '')) === ''
@@ -590,6 +614,7 @@ class SuiteCrmClient
         }
 
         $package['events'] = $eventMaps;
+        $package['fee_settings'] = !empty($package['exclude_fees']) ? array() : ($eventMaps[0]['fee_settings'] ?? array());
         $package['overlay_eligible'] = $sameVenue && $firstVenueId !== '';
 
         return $package;
@@ -859,6 +884,20 @@ class SuiteCrmClient
                 $registrations[] = $registration;
                 $totalAmount += (float) $registration['total_amount'];
             }
+            $fee = $this->checkoutFee($package['fee_settings'] ?? array(), $totalAmount, $seatCount);
+            $totalAmount = round($totalAmount + $fee, 2);
+            $snapshot = $this->call('set_entry', array(
+                'session' => $session,
+                'module_name' => 'ev_PackageSubscriptions',
+                'name_value_list' => array(
+                    array('name' => 'id', 'value' => $subscriptionId),
+                    array('name' => 'checkout_fee', 'value' => $fee),
+                    array('name' => 'checkout_total', 'value' => $totalAmount),
+                ),
+            ));
+            if (empty($snapshot['id'])) {
+                throw new \RuntimeException('Failed to save the package checkout total.');
+            }
         } catch (\Throwable $e) {
             $cleanupErrors = array();
             foreach ($registrations as $registration) {
@@ -887,7 +926,9 @@ class SuiteCrmClient
         $requiresCharge = $gatewayDriver !== 'none' && $totalAmount > 0;
         if (!$requiresCharge) {
             try {
-                $this->setPackageSubscriptionStatus($subscriptionId, 'Confirmed', $totalAmount);
+                $this->finalizePackageSubscription(
+                    array_column($registrations, 'registration_id'), $subscriptionId, $totalAmount
+                );
             } catch (\Throwable $e) {
                 $cleanupErrors = array();
                 foreach ($registrations as $registration) {
@@ -968,6 +1009,18 @@ class SuiteCrmClient
         return round(array_sum(array_map('floatval', $priceMap)), 2);
     }
 
+    public function getRegistrationPaymentAmount(string $registrationId): float
+    {
+        $registration = $this->getRegistration($registrationId);
+        if (!$registration || (string) ($registration['registration_status'] ?? '') !== 'Pending') {
+            throw new \RuntimeException('This registration is no longer pending payment.');
+        }
+        if (isset($registration['checkout_total']) && $registration['checkout_total'] !== '') {
+            return (float) $registration['checkout_total'];
+        }
+        return $this->getRegistrationPendingAmount($registrationId);
+    }
+
     public function cancelPackageSubscription(array $registrationIds, string $subscriptionId, string $reason): void
     {
         foreach ($registrationIds as $registrationId) {
@@ -986,7 +1039,7 @@ class SuiteCrmClient
         $subscriptions = $this->getEntryList(
             'ev_PackageSubscriptions',
             "ev_package_subscriptions.id = '{$id}'",
-            array('id', 'name', 'package_id', 'subscription_status', 'contact_id')
+            array('id', 'name', 'package_id', 'subscription_status', 'contact_id', 'checkout_total')
         );
         if (empty($subscriptions)) {
             throw new \RuntimeException('The package subscription could not be found.');
@@ -1022,7 +1075,8 @@ class SuiteCrmClient
             'subscription' => $subscriptions[0],
             'package_name' => (string) ($packages[0]['name'] ?? 'Event package'),
             'registration_ids' => $registrationIds,
-            'total_amount' => round($totalAmount, 2),
+            'total_amount' => isset($subscriptions[0]['checkout_total']) && $subscriptions[0]['checkout_total'] !== ''
+                ? (float) $subscriptions[0]['checkout_total'] : round($totalAmount, 2),
         );
     }
 
@@ -1228,6 +1282,8 @@ class SuiteCrmClient
 
         $quantity = count($cleanSeatIds);
         $totalAmount = round($totalAmount, 2);
+        $checkoutFee = $isPackageSale ? 0.0 : $this->checkoutFee($mapData['fee_settings'] ?? array(), $totalAmount, $quantity);
+        $totalAmount = round($totalAmount + $checkoutFee, 2);
         $registrationTicketTypeId = count($usedTicketTypeIds) === 1
             ? (string) key($usedTicketTypeIds)
             : '';
@@ -1243,7 +1299,7 @@ class SuiteCrmClient
 
         $gatewayDriver = (string) $this->params->get('payment_gateway', 'none');
         $requiresCharge = ($gatewayDriver !== 'none' && $totalAmount > 0);
-        $initialStatus = $requiresCharge
+        $initialStatus = ($requiresCharge || ($isPackageSale && $gatewayDriver !== 'none'))
             ? 'Pending'
             : (string) $this->params->get('default_registration_status', 'Confirmed');
 
@@ -1257,6 +1313,8 @@ class SuiteCrmClient
             array('name' => 'ticket_type_id', 'value' => $registrationTicketTypeId),
             array('name' => 'quantity', 'value' => $quantity),
             array('name' => 'amount_paid', 'value' => $requiresCharge ? 0 : $totalAmount),
+            array('name' => 'checkout_fee', 'value' => $checkoutFee),
+            array('name' => 'checkout_total', 'value' => $totalAmount),
             array('name' => 'payment_method', 'value' => 'Credit Card'),
             array('name' => 'registration_status', 'value' => $initialStatus),
             array('name' => 'badge_name', 'value' => $badgeName),

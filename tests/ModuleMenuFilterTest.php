@@ -75,6 +75,10 @@ $GLOBALS['tabStructure'] = array(
         'label' => 'LBL_GROUPTAB_CRM_LEGACY',
         'modules' => array('ev_Packages', 'Contacts'),
     ),
+    'LBL_GROUPTAB_EMPTY' => array(
+        'label' => 'LBL_GROUPTAB_EMPTY',
+        'modules' => array('ev_Programs'),
+    ),
 );
 
 try {
@@ -94,6 +98,35 @@ try {
     checkMenuFilter(
         is_file('custom/include/tabConfig.php'),
         'CRMEvent filter must be persisted to SuiteCRM tab configuration'
+    );
+    checkMenuFilter(
+        isset($installed['LBL_GROUPTAB_EMPTY']) && $installed['LBL_GROUPTAB_EMPTY']['modules'] === array(),
+        'Empty menu groups must be preserved'
+    );
+    $GLOBALS['tabStructure'] = array(
+        'LBL_GROUPTAB_BASE' => array(
+            'label' => 'LBL_GROUPTAB_BASE',
+            'modules' => array('Home', 'ev_Registrations', 'Accounts'),
+        ),
+        'LBL_GROUPTAB_NEW' => array(
+            'label' => 'LBL_GROUPTAB_NEW',
+            'modules' => array('Calendar', 'ev_Packages'),
+        ),
+    );
+    include 'custom/include/tabConfig.php';
+    checkMenuFilter(
+        ($GLOBALS['tabStructure']['LBL_GROUPTAB_BASE']['modules'] ?? array()) === array('Home', 'Accounts')
+            && ($GLOBALS['tabStructure']['LBL_GROUPTAB_NEW']['modules'] ?? array()) === array('Calendar')
+            && ($GLOBALS['tabStructure']['LBL_GROUPTAB_EMPTY']['modules'] ?? null) === array(),
+        'Persisted filters must preserve saved groups and filter newly loaded groups'
+    );
+    checkMenuFilter(
+        CRMEventMenuInstaller::filterTabStructure($installed) === $installed,
+        'Repeated menu filtering must be idempotent'
+    );
+    checkMenuFilter(
+        ($GLOBALS['tabStructure'][CRMEventMenuInstaller::GROUP_LABEL]['modules'] ?? array()) === $expectedModules,
+        'New groups must not add unrelated modules to CRMEvent'
     );
 } finally {
     chdir($originalCwd);

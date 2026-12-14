@@ -40,6 +40,8 @@ class ev_Registrations extends Basic
     public $registration_status;
     public $quantity;
     public $amount_paid;
+    public $checkout_fee;
+    public $checkout_total;
     public $payment_method;
     public $currency_id;
     public $transaction_id;

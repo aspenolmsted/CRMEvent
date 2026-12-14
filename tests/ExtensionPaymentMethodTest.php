@@ -29,6 +29,8 @@ namespace {
     class TestHttp
     {
         public static $writes = [];
+        public static $rows = [];
+        public static $requestedFields = [];
 
         public function post($url, $data)
         {
@@ -48,7 +50,9 @@ namespace {
                         'selected_ticket_price_map' => '{"source-seat":10}',
                     ],
                 ];
+                $rows = array_merge($rows, self::$rows);
                 $module = $request['module_name'];
+                self::$requestedFields[$module] = $request['select_fields'];
                 if (!isset($rows[$module])) {
                     throw new \RuntimeException('Unexpected module: ' . $module);
                 }
@@ -70,6 +74,9 @@ namespace {
 
     trait ClientFixtures
     {
+        public static $feeSettings = [];
+        public static $ticketPrice = 20;
+
         public function findOrCreateContact(string $firstName, string $lastName, string $email, string $phone = ''): string
         {
             return 'contact-1';
@@ -78,21 +85,65 @@ namespace {
         {
             return [
                 'name' => 'Package',
-                'events' => [['event_id' => 'target-event', 'required' => true, 'general_admission' => true]],
+                'fee_settings' => self::$feeSettings,
+                'events' => [
+                    ['event_id' => 'target-event', 'required' => true, 'general_admission' => true],
+                    ['event_id' => 'second-event', 'required' => false, 'general_admission' => true],
+                ],
             ];
         }
         public function getEventSeatMap(string $eventId): array
         {
             return [
                 'event' => ['name' => 'Event', 'date_start' => '2099-01-01'],
+                'fee_settings' => self::$feeSettings,
                 'seats' => [['id' => 'target-seat', 'name' => 'Seat', 'seat_status' => 'Available', 'seat_type' => 'Standard']],
-                'ticket_types' => [['id' => 'type-1', 'price' => 20, 'seat_type' => 'Standard']],
+                'ticket_types' => [['id' => 'type-1', 'price' => self::$ticketPrice, 'seat_type' => 'Standard']],
             ];
         }
     }
 
     class JoomlaClient extends \Alliance\Component\Crmevent\Site\Helper\SuiteCrmClient { use ClientFixtures; }
     class WordPressClient extends \Alliance\CrmEvent\Site\Helper\SuiteCrmClient { use ClientFixtures; }
+
+    trait PackageMapFixtures
+    {
+        public function getEventSeatMap(string $eventId): array
+        {
+            return [
+                'event' => ['name' => 'Event'],
+                'seats' => [],
+                'ticket_types' => [],
+                'fee_settings' => ['ticket' => ['type' => 'fixed', 'value' => 0]],
+                'package_fee_settings' => [
+                    'ticket' => ['type' => 'fixed', 'value' => 8],
+                    'transaction' => ['type' => 'fixed', 'value' => 1],
+                ],
+            ];
+        }
+    }
+
+    class JoomlaPackageClient extends \Alliance\Component\Crmevent\Site\Helper\SuiteCrmClient { use PackageMapFixtures; }
+    class WordPressPackageClient extends \Alliance\CrmEvent\Site\Helper\SuiteCrmClient { use PackageMapFixtures; }
+
+    TestHttp::$rows = [
+        'ev_Packages' => ['id' => 'package-1', 'name' => 'Package', 'exclude_fees' => '0'],
+        'ev_PackageEvents' => ['id' => 'row-1', 'event_id' => 'event-1', 'required' => '1'],
+    ];
+    foreach ([new JoomlaPackageClient(new \Joomla\Registry\Registry()), new WordPressPackageClient(new \Alliance\CrmEvent\Compat\Params())] as $client) {
+        $package = $client->getPublicPackage('package-1');
+        if (!in_array('exclude_fees', TestHttp::$requestedFields['ev_Packages'], true)
+            || $package['fee_settings']['ticket']['value'] !== 8) {
+            throw new \RuntimeException('Package fees did not remain independent of the event single-ticket fees.');
+        }
+        TestHttp::$rows['ev_Packages']['exclude_fees'] = '1';
+        $package = $client->getPublicPackage('package-1');
+        if ($package['fee_settings'] !== []) {
+            throw new \RuntimeException('The package fee exclusion was not applied.');
+        }
+        TestHttp::$rows['ev_Packages']['exclude_fees'] = '0';
+    }
+    TestHttp::$rows = [];
 
     function checkWrites(array $expectedModules): void
     {
@@ -101,7 +152,8 @@ namespace {
         }
         foreach (TestHttp::$writes as $index => $write) {
             $fields = array_column($write['name_value_list'], 'value', 'name');
-            if ($write['module_name'] !== $expectedModules[$index] || ($fields['payment_method'] ?? null) !== 'Credit Card') {
+            if ($write['module_name'] !== $expectedModules[$index]
+                || (!isset($fields['id']) && ($fields['payment_method'] ?? null) !== 'Credit Card')) {
                 throw new \RuntimeException('CRM creation did not explicitly set Credit Card');
             }
         }
@@ -126,11 +178,74 @@ namespace {
             'ga_quantities_by_event' => ['target-event' => 1],
             'ticket_types_by_event' => ['target-event' => ['Standard' => 'type-1']],
         ]);
-        checkWrites(['ev_PackageSubscriptions', 'ev_Registrations']);
+        checkWrites(['ev_PackageSubscriptions', 'ev_Registrations', 'ev_PackageSubscriptions']);
 
         TestHttp::$writes = [];
         $client->createTicketExchange('source-1', 'source-seat', 'target-event', 'target-seat', 'type-1', 'test@example.org');
         checkWrites(['ev_Registrations']);
+
+        $client::$feeSettings = [
+            'ticket' => ['type' => 'fixed', 'value' => 2.5],
+            'transaction' => ['type' => 'fixed', 'value' => 1.25],
+        ];
+        $client::$ticketPrice = 0;
+        TestHttp::$writes = [];
+        $pending = $client->createPendingRegistration($person + [
+            'event_id' => 'target-event', 'general_admission' => true, 'ga_quantity' => 2,
+            'ticket_type_ids_by_seat_type' => ['Standard' => 'type-1'],
+        ]);
+        $fields = array_column(TestHttp::$writes[0]['name_value_list'], 'value', 'name');
+        if ($pending['total_amount'] !== 6.25 || !$pending['requires_charge']
+            || (float) $fields['checkout_fee'] !== 6.25 || (float) $fields['checkout_total'] !== 6.25) {
+            throw new \RuntimeException('Free tickets did not retain and charge the fixed fee.');
+        }
+
+        $client::$ticketPrice = 20;
+        TestHttp::$writes = [];
+        $pending = $client->createPendingPackageSubscription($person + [
+            'package_id' => 'package-1', 'selected_seats_by_event' => [],
+            'ga_quantities_by_event' => ['target-event' => 2, 'second-event' => 2],
+            'ticket_types_by_event' => [
+                'target-event' => ['Standard' => 'type-1'], 'second-event' => ['Standard' => 'type-1'],
+            ],
+        ]);
+        $fields = array_column(TestHttp::$writes[3]['name_value_list'], 'value', 'name');
+        if ($pending['total_amount'] !== 86.25 || (float) $fields['checkout_fee'] !== 6.25
+            || (float) $fields['checkout_total'] !== 86.25) {
+            throw new \RuntimeException('Package fees were not charged once per package and transaction.');
+        }
+
+        $client::$feeSettings = [
+            'ticket' => ['type' => 'percent', 'value' => 10],
+            'transaction' => ['type' => 'percent', 'value' => 5],
+        ];
+        TestHttp::$writes = [];
+        $pending = $client->createPendingRegistration($person + [
+            'event_id' => 'target-event', 'general_admission' => true, 'ga_quantity' => 2,
+            'ticket_type_ids_by_seat_type' => ['Standard' => 'type-1'],
+        ]);
+        if ($pending['total_amount'] !== 46.0) {
+            throw new \RuntimeException('Percentage fees did not use the ticket subtotal.');
+        }
+
+        TestHttp::$rows = [
+            'ev_Registrations' => [
+                'id' => 'created-1', 'registration_status' => 'Pending',
+                'selected_ticket_price_map' => '{"GA-1":20}', 'checkout_total' => '46.00',
+            ],
+            'ev_PackageSubscriptions' => [
+                'id' => 'created-1', 'package_id' => 'package-1',
+                'subscription_status' => 'Pending', 'checkout_total' => '86.25',
+            ],
+            'ev_Packages' => ['id' => 'package-1', 'name' => 'Package'],
+        ];
+        if ($client->getRegistrationPaymentAmount('created-1') !== 46.0
+            || $client->getPackageSubscriptionPaymentData('created-1')['total_amount'] !== 86.25) {
+            throw new \RuntimeException('Payment callbacks did not use the saved purchase total.');
+        }
+        TestHttp::$rows = [];
+        $client::$feeSettings = [];
+        $client::$ticketPrice = 20;
     }
 
     echo "Extension payment method tests passed\n";

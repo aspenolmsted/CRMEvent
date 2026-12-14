@@ -63,6 +63,7 @@ $crmeventPayload = [
     'layout'       => $crmeventLayout,
     'seats'        => $crmeventSeats,
     'ticket_types' => $crmeventTicketTypes,
+    'fee_settings' => $crmeventMapData['fee_settings'] ?? [],
 ];
 
 $crmeventEventId = (string) ($crmeventEvent['id'] ?? '');
@@ -198,7 +199,9 @@ $crmeventEventId = (string) ($crmeventEvent['id'] ?? '');
                         <input type="hidden" name="selected_seat_ids" id="crmevent-selected-seat-ids" value="[]">
                         <input type="hidden" name="ticket_type_ids_by_seat_type" id="crmevent-ticket-type-ids" value="{}">
                         <input type="hidden" name="payment_method_token" id="crmevent-payment-token" value="">
+                        <input type="hidden" name="expected_total" id="crmevent-expected-total" value="">
 
+                        <div class="d-flex justify-content-between"><span><?php echo esc_html(Text::_('COM_CRMEVENT_FEES')); ?></span><span id="crmevent-fee">$0.00</span></div>
                         <div class="d-flex justify-content-between align-items-center border-top pt-3 mb-3">
                             <span class="fw-semibold">Total</span>
                             <span class="fs-5 fw-bold" id="crmevent-total-price">$0.00</span>

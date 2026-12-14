@@ -16,6 +16,7 @@ $mod_strings = [
     'LBL_DESCRIPTION' => 'Description',
     'LBL_STATUS' => 'Status',
     'LBL_MINIMUM_PROGRAMS' => 'Minimum Distinct Programs',
+    'LBL_EXCLUDE_FEES' => 'Exclude Checkout Fees',
     'LBL_PACKAGE_EVENTS' => 'Package Events',
     'LBL_PACKAGE_SUBSCRIPTIONS' => 'Subscriptions',
 ];

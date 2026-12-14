@@ -11,6 +11,7 @@ class ev_RegistrationsViewEdit extends ViewEdit
     public function display()
     {
         parent::display();
+        echo '<p id="crmevent-staff-quote" role="status">Select a ticket type and quantity to see the suggested total.</p>';
         echo <<<'HTML'
 <script>
 function openTicketTypePopupForEvent() {
@@ -43,6 +44,36 @@ function openTicketTypePopupForEvent() {
 
 (function() {
     var lastEventId = '';
+    var lastQuoteKey = '';
+
+    function refreshQuote(form) {
+        var eventId = form.event_id && form.event_id.value;
+        var ticketTypeId = form.ticket_type_id && form.ticket_type_id.value;
+        var quantity = form.quantity && form.quantity.value;
+        var output = document.getElementById('crmevent-staff-quote');
+        var key = [eventId, ticketTypeId, quantity].join('|');
+        if (key === lastQuoteKey) return;
+        lastQuoteKey = key;
+        if (!eventId || !ticketTypeId || !(Number(quantity) > 0)) {
+            output.textContent = 'Select a ticket type and quantity to see the suggested total.';
+            return;
+        }
+        output.textContent = 'Calculating suggested total...';
+        fetch('index.php?entryPoint=crmevent_fee_quote&event_id=' + encodeURIComponent(eventId)
+            + '&ticket_type_id=' + encodeURIComponent(ticketTypeId) + '&quantity=' + encodeURIComponent(quantity))
+            .then(function (response) {
+                if (!response.ok) throw new Error('Quote unavailable');
+                return response.json();
+            })
+            .then(function (quote) {
+                if (key !== lastQuoteKey) return;
+                output.textContent = 'Suggested total: ' + Number(quote.total).toFixed(2)
+                    + ' (fees: ' + Number(quote.fee).toFixed(2) + '). Record payment manually.';
+            })
+            .catch(function () {
+                if (key === lastQuoteKey) output.textContent = 'Unable to calculate the suggested total.';
+            });
+    }
 
     function syncTicketTypeSqsFilter() {
         var form = document.forms['EditView'];
@@ -71,6 +102,7 @@ function openTicketTypePopupForEvent() {
             }
             sqs_objects['EditView_ticket_type_name'].conditions = conditions;
         }
+        refreshQuote(form);
     }
 
     setInterval(syncTicketTypeSqsFilter, 400);

@@ -262,11 +262,27 @@ if ($ttRes) {
     }
 }
 
+require_once 'modules/ev_PackageSubscriptions/CRMEventFees.php';
+
+try {
+    $feeSettings = CRMEventFees::settings();
+    $feeEvent = BeanFactory::getBean('FP_events', $eventId);
+    if (!$feeEvent || empty($feeEvent->id)) {
+        throw new RuntimeException('Unable to load event fee settings.');
+    }
+} catch (RuntimeException $e) {
+    http_response_code(500);
+    echo json_encode(array('error' => $e->getMessage()));
+    exit;
+}
+
 echo json_encode(array(
     'event'        => $eventRow,
     'venue_name'   => $venueName,
     'layout'       => $layout,
     'seats'        => $seats,
     'ticket_types' => $ticketTypes,
+    'fee_settings' => CRMEventFees::forPurchase($feeSettings, 'single', !empty($feeEvent->exclude_fees_c)),
+    'package_fee_settings' => CRMEventFees::forPurchase($feeSettings, 'package'),
 ));
 exit;

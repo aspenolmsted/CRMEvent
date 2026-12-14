@@ -21,6 +21,8 @@ class ev_PackageSubscriptions extends Basic
     public $subscription_status;
     public $quantity;
     public $amount_paid;
+    public $checkout_fee;
+    public $checkout_total;
     public $payment_method;
     public $transaction_id;
     public $payment_gateway;

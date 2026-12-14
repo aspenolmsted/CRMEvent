@@ -98,6 +98,14 @@ $dictionary['FP_events']['fields']['is_public_c'] = [
     'studio' => 'visible',
 ];
 
+$dictionary['FP_events']['fields']['exclude_fees_c'] = [
+    'name' => 'exclude_fees_c',
+    'vname' => 'LBL_EXCLUDE_FEES',
+    'type' => 'bool',
+    'default' => 0,
+    'studio' => 'visible',
+];
+
 $dictionary['FP_events']['fields']['virtual_meeting_url_c'] = [
     'name' => 'virtual_meeting_url_c',
     'vname' => 'LBL_VIRTUAL_MEETING_URL',

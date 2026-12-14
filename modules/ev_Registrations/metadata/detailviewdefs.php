@@ -23,6 +23,7 @@ $viewdefs['ev_Registrations']['DetailView'] = [
             ['package_subscription_name', 'event_name'],
             ['ticket_type_name', 'assigned_seats_summary'],
             ['quantity', 'amount_paid'],
+            ['checkout_fee', 'checkout_total'],
             ['contact_name', 'purchased_by_contact_name'],
             ['payment_method', 'transaction_id'],
             ['donation_amount'],

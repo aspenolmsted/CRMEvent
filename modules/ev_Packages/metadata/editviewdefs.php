@@ -10,7 +10,7 @@ $viewdefs['ev_Packages']['EditView'] = [
     'panels' => [
         'default' => [
             ['name', 'status'],
-            ['minimum_programs'],
+            ['minimum_programs', 'exclude_fees'],
             ['description'],
             ['assigned_user_name'],
         ],

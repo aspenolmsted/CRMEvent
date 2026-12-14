@@ -1,6 +1,6 @@
 # CRMEvent — Event Ticketing, Registration & Interactive Venue Seating for SuiteCRM & Joomla / WordPress
 
-**Version:** 2.2.12 (Joomla component) / 1.0.29 (SuiteCRM package)
+**Version:** 2.2.13 (Joomla component) / 1.0.32 (SuiteCRM package)
 **Author:** Aspen Olmsted ([alliance.biz](https://alliance.biz))  
 **Compatibility:** SuiteCRM 7.x / 8.x (SugarCRM 6.5 – 8.x CE) & Joomla 4.x / 5.x  
 
@@ -46,6 +46,18 @@ Row sections and banquet tables support a configurable starting seat number and 
 For larger venues, add an overview floorplan in **Area Maps**, draw polygons for the venue areas, and assign each seating section to its area. Select **Edit Area Seating Layout** to work on only that area's sections and optional detail image. The Joomla seat map presents the overview and lets attendees drill down into each configured area.
 
 After installing an update that adds pricing fields, run SuiteCRM **Quick Repair and Rebuild** so the `ev_ticket_types` and `ev_registrations` tables are updated.
+
+### Checkout fees
+
+In SuiteCRM, an administrator can open **Admin → CRMEvent → CRMEvent Fees** to configure separate single-ticket and package fees, each with a per-ticket or per-package fee and a per-transaction fee. Choose a fixed amount or percentage for each and enter zero to disable it. Fixed values use the checkout currency. Percentage fees are calculated on the ticket subtotal, and each fee basis is rounded to cents before adding them. Fixed package fees apply once per package purchased, not once per event in the package. Fixed fees also apply when tickets are free. Fees do not apply to exchanges. Default fees are zero.
+
+Existing shared fee settings apply to both purchase types until the new settings are saved separately. Existing `$sugar_config['crmevent_fees']` settings remain effective until the screen is saved. After the first save, the values stored by the screen take precedence over that legacy configuration; subsequent edits to `config_override.php` do not change the fees.
+
+Check **Exclude Single-Ticket Fees** on an event to waive both fees for its single-ticket purchases. This does not affect packages containing the event. Check **Exclude Checkout Fees** on a package to waive both fees for that package. After installing or upgrading, run SuiteCRM Quick Repair and Rebuild and apply the generated database changes.
+
+Joomla and WordPress display the fees before purchase and reject an out-of-date displayed total. Staff package enrollment includes the fee in its total; edits preserve its original fee. The single-registration editor shows a suggested total, but staff must enter the amount paid. Package child registrations retain their ticket values; the package subscription stores the package fee and total. Existing ticket return and exchange values exclude fees. A pending online payment uses its saved purchase total even if settings change.
+
+Install the updated SuiteCRM package and run **Quick Repair and Rebuild**, applying any database changes, before updating both site extensions. Repair also rebuilds the administration link and entry-point registry. The API user needs access to the new event, package, registration, and subscription fields.
 
 ### My Tickets: Returns and Exchanges
 

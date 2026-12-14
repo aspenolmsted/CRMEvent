@@ -48,12 +48,13 @@ checkPaymentMethod($app_list_strings['ev_payment_method_list'] === [
 
 class TestDatabase
 {
+    public static $excludeFees = 0;
     public function quote($value) { return $value; }
     public function quoted($value) { return "'$value'"; }
     public function query($sql)
     {
         if (strpos($sql, 'FROM ev_packages') !== false) {
-            return new ArrayIterator([['id' => 'pkg-1', 'name' => 'Package', 'minimum_programs' => 0]]);
+            return new ArrayIterator([['id' => 'pkg-1', 'name' => 'Package', 'minimum_programs' => 0, 'exclude_fees' => self::$excludeFees]]);
         }
         if (strpos($sql, 'FROM ev_package_events') !== false) {
             return new ArrayIterator([['event_id' => 'event-1', 'required' => 1]]);
@@ -66,6 +67,9 @@ class TestDatabase
         }
         if (strpos($sql, 'FROM email_addr_bean_rel') !== false) {
             return new ArrayIterator([['bean_id' => 'contact-1']]);
+        }
+        if (strpos($sql, 'FROM ev_registrations') !== false) {
+            return new ArrayIterator([['id' => 'registration-1', 'event_id' => 'event-1', 'quantity' => 1]]);
         }
         throw new RuntimeException('Unexpected query');
     }
@@ -97,8 +101,18 @@ class TestEnrollmentBean extends stdClass
 class BeanFactory
 {
     public static $created = [];
-    public static function getBean($module, $id)
+    public static $existing = [];
+    public static function getBean($module, $id = null)
     {
+        if ($module === 'Administration') {
+            return new class {
+                public $settings = [];
+                public function retrieveSettings($category) { return $this; }
+            };
+        }
+        if (isset(self::$existing[$module])) {
+            return self::$existing[$module];
+        }
         return (object) ['id' => $id, 'name' => 'Event', 'date_start' => '2026-01-01'];
     }
     public static function newBean($module)
@@ -108,6 +122,10 @@ class BeanFactory
 }
 
 require __DIR__ . '/../modules/ev_PackageSubscriptions/views/view.enroll.php';
+$sugar_config['crmevent_fees'] = [
+    'ticket' => ['type' => 'fixed', 'value' => 2.50],
+    'transaction' => ['type' => 'fixed', 'value' => 1.25],
+];
 $_POST = [
     'package_id' => 'pkg-1', 'first_name' => 'Test', 'last_name' => 'User',
     'email' => 'test@example.org', 'status' => 'Confirmed', 'payment_method' => 'Cash',
@@ -125,7 +143,31 @@ $process->invoke($view);
 foreach (['ev_PackageSubscriptions', 'ev_Registrations'] as $module) {
     checkPaymentMethod(BeanFactory::$created[$module]->payment_method === 'Cash', "$module did not retain staff payment method");
 }
+checkPaymentMethod(BeanFactory::$created['ev_PackageSubscriptions']->checkout_fee === 3.75, 'Staff package fee was not saved');
+checkPaymentMethod(BeanFactory::$created['ev_PackageSubscriptions']->amount_paid === 28.75, 'Staff package total did not include fees');
+checkPaymentMethod(BeanFactory::$created['ev_Registrations']->amount_paid === 25.0, 'Package fees were added to child ticket values');
 
+BeanFactory::$existing = BeanFactory::$created;
+$sugar_config['crmevent_fees']['ticket']['value'] = 99;
+$_POST['record'] = 'subscription-1';
+$process->invoke($view);
+checkPaymentMethod(BeanFactory::$existing['ev_PackageSubscriptions']->checkout_fee === 3.75, 'Editing recalculated the original package fee');
+checkPaymentMethod(BeanFactory::$existing['ev_PackageSubscriptions']->checkout_total === 28.75, 'Editing changed the original fee in the total');
+
+BeanFactory::$existing = [];
+BeanFactory::$created = [];
+unset($_POST['record']);
+$sugar_config['crmevent_fees']['package'] = [
+    'ticket' => ['type' => 'fixed', 'value' => 8],
+    'transaction' => ['type' => 'fixed', 'value' => 1],
+];
+$process->invoke($view);
+checkPaymentMethod(BeanFactory::$created['ev_PackageSubscriptions']->checkout_fee === 9.0, 'Staff enrollment did not use package fees');
+TestDatabase::$excludeFees = 1;
+BeanFactory::$created = [];
+$process->invoke($view);
+checkPaymentMethod(BeanFactory::$created['ev_PackageSubscriptions']->checkout_fee === 0.0, 'Excluded package was charged fees');
+TestDatabase::$excludeFees = 0;
 BeanFactory::$created = [];
 $_POST['payment_method'] = 'Invalid';
 try {

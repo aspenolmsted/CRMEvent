@@ -21,7 +21,7 @@ $manifest = array(
     'name' => 'CRMEvent',
     'published_date' => '2026-12-13 11:43:43',
     'type' => 'module',
-    'version' => '1.0.29',
+    'version' => '1.0.32',
     'remove_tables' => 'prompt',
 );
 
@@ -141,6 +141,10 @@ $installdefs = array(
             'to' => 'custom/Extension/modules/FP_events',
         ),
         array(
+            'from' => '<basepath>/custom/Extension/modules/Administration/Ext/Administration/crmevent_fees.php',
+            'to' => 'custom/Extension/modules/Administration/Ext/Administration/crmevent_fees.php',
+        ),
+        array(
             'from' => '<basepath>/modules/AOS_PDF_Templates/samples/smpl_Order_Confirmation.php',
             'to' => 'modules/AOS_PDF_Templates/samples/smpl_Order_Confirmation.php',
         ),
@@ -157,6 +161,11 @@ $installdefs = array(
 
     // 3. Language Strings & Dropdown Lists
     'language' => array(
+        array(
+            'from' => '<basepath>/custom/Extension/modules/Administration/Ext/Language/en_us.crmevent_fees.php',
+            'to_module' => 'Administration',
+            'language' => 'en_us',
+        ),
         array(
             'from' => '<basepath>/custom/Extension/application/Ext/Language/en_us.ev_events.php',
             'to_module' => 'application',

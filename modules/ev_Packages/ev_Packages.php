@@ -16,6 +16,7 @@ class ev_Packages extends Basic
     public $description;
     public $status;
     public $minimum_programs;
+    public $exclude_fees;
     public $assigned_user_id;
     public $deleted;
 

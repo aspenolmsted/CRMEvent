@@ -237,7 +237,7 @@ document.addEventListener('DOMContentLoaded', function () {
             options.forEach(function (type) {
                 var option = document.createElement('option');
                 option.value = String(type.id);
-                option.textContent = String(type.name) + ' (' + currency + ' ' + Number(type.price || 0).toFixed(2) + ')';
+                option.textContent = String(type.name) + ' (' + currency + ' ' + (Math.round(Number(type.price || 0) * 100 + 1e-8) / 100).toFixed(2) + ')';
                 select.appendChild(option);
             });
             if (typesByEvent[eventId(item)][seatType]) select.value = typesByEvent[eventId(item)][seatType];
@@ -289,7 +289,7 @@ document.addEventListener('DOMContentLoaded', function () {
         input.style.maxWidth = '140px';
         input.value = String(gaQty[id] || 0);
         input.setAttribute('aria-label', 'General admission quantity');
-        input.addEventListener('change', function () {
+        input.addEventListener('input', function () {
             var value = Math.max(0, parseInt(input.value, 10) || 0);
             gaQty[id] = value;
             if (!item.required) includedOptional[id] = value > 0;
@@ -527,11 +527,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     else if (seatCount !== qty) valid = false;
                     var gaTicket = selectedTicket(item, 'Standard');
                     if (!gaTicket) { valid = false; return; }
-                    total += Number(gaTicket.price || 0) * qty;
+                    total += Math.round(Number(gaTicket.price || 0) * 100 + 1e-8) / 100 * qty;
                     var gaRow = document.createElement('li');
                     gaRow.className = 'list-group-item px-0 py-1 small';
                     gaRow.textContent = String(item.event_name || 'Event') + ' — General Admission x ' + qty
-                        + ' (' + currency + ' ' + (Number(gaTicket.price || 0) * qty).toFixed(2) + ')';
+                        + ' (' + currency + ' ' + (Math.round(Number(gaTicket.price || 0) * 100 + 1e-8) / 100 * qty).toFixed(2) + ')';
                     list.appendChild(gaRow);
                 }
                 return;
@@ -548,11 +548,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (!seat || !isTicketable(item, seat)) { valid = false; return; }
                 var ticket = selectedTicket(item, getSeatType(seat));
                 if (!ticket) { valid = false; return; }
-                total += Number(ticket.price || 0);
+                total += Math.round(Number(ticket.price || 0) * 100 + 1e-8) / 100;
                 var row = document.createElement('li');
                 row.className = 'list-group-item px-0 py-1 small';
                 row.textContent = String(item.event_name || 'Event') + ' — ' + String(seat.name || seat.id)
-                    + ' (' + currency + ' ' + Number(ticket.price || 0).toFixed(2) + ')';
+                    + ' (' + currency + ' ' + (Math.round(Number(ticket.price || 0) * 100 + 1e-8) / 100).toFixed(2) + ')';
                 list.appendChild(row);
             });
         });
@@ -596,6 +596,16 @@ document.addEventListener('DOMContentLoaded', function () {
             countText += ' Each selected event must have the same seat quantity.';
             valid = false;
         }
+        var feeSettings = payload.fee_settings || {};
+        var ticketFee = feeSettings.ticket || {type: 'fixed', value: 0};
+        var transactionFee = feeSettings.transaction || {type: 'fixed', value: 0};
+        var fee = seatCount ? (
+            Math.round((ticketFee.type === 'percent' ? total * Number(ticketFee.value) / 100 : seatCount * Number(ticketFee.value)) * 100 + 1e-8)
+            + Math.round((transactionFee.type === 'percent' ? total * Number(transactionFee.value) / 100 : Number(transactionFee.value)) * 100 + 1e-8)
+        ) / 100 : 0;
+        document.getElementById('crmevent-package-fee').textContent = currency + ' ' + fee.toFixed(2);
+        total = Math.round(total * 100 + 1e-8) / 100 + fee;
+        document.getElementById('crmevent-package-expected-total').value = total.toFixed(2);
         document.getElementById('crmevent-package-counts').textContent = countText;
         document.getElementById('crmevent-package-total').textContent = currency + ' ' + total.toFixed(2);
         document.getElementById('crmevent-package-seats-json').value = JSON.stringify(selectedByEventToObject());

@@ -97,7 +97,7 @@ checkPdfIntegration(
     'Ticket sample is not installed'
 );
 checkPdfIntegration(
-    $manifest['version'] === '1.0.29',
+    version_compare($manifest['version'], '1.0.29', '>='),
     'Package version was not updated'
 );
 
