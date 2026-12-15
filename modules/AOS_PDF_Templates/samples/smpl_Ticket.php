@@ -19,6 +19,7 @@ class smpl_Ticket
 <h1 style="font-size: 25pt; margin: 8px 0 18px;">$event_name_name</h1>
 <p style="font-size: 12pt; margin: 6px 0;"><strong>Attendee:</strong> $contact_name_first_name $contact_name_last_name</p>
 <p style="margin: 6px 0;"><strong>Date:</strong> $event_name_date_start</p>
+<p style="margin: 6px 0;"><strong>Timeslot:</strong> $ev_registrations_timeslot_display</p>
 <p style="margin: 6px 0;"><strong>Ticket type:</strong> $ev_registrations_ticket_type_name</p>
 <p style="margin: 6px 0;"><strong>Seat:</strong> $ev_registrations_ticket_seat_name</p>
 <p style="margin: 6px 0;"><strong>Status:</strong> $ev_registrations_registration_status</p>

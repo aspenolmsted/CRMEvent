@@ -106,6 +106,52 @@ $dictionary['FP_events']['fields']['exclude_fees_c'] = [
     'studio' => 'visible',
 ];
 
+$dictionary['FP_events']['fields']['timeslot_enabled_c'] = [
+    'name' => 'timeslot_enabled_c',
+    'vname' => 'LBL_TIMESLOT_ENABLED',
+    'type' => 'bool',
+    'default' => 0,
+    'studio' => 'visible',
+];
+
+$dictionary['FP_events']['fields']['timeslot_start_c'] = [
+    'name' => 'timeslot_start_c',
+    'vname' => 'LBL_TIMESLOT_DAILY_START',
+    'type' => 'time',
+    'dbType' => 'varchar',
+    'len' => 8,
+    'comment' => '24-hour system-time input in HH:MM or HH:MM:SS format.',
+    'studio' => 'visible',
+];
+
+$dictionary['FP_events']['fields']['timeslot_end_c'] = [
+    'name' => 'timeslot_end_c',
+    'vname' => 'LBL_TIMESLOT_DAILY_END',
+    'type' => 'time',
+    'dbType' => 'varchar',
+    'len' => 8,
+    'comment' => '24-hour system-time input in HH:MM or HH:MM:SS format.',
+    'studio' => 'visible',
+];
+
+$dictionary['FP_events']['fields']['timeslot_interval_c'] = [
+    'name' => 'timeslot_interval_c',
+    'vname' => 'LBL_TIMESLOT_INTERVAL',
+    'type' => 'int',
+    'len' => 11,
+    'default' => 0,
+    'studio' => 'visible',
+];
+
+$dictionary['FP_events']['fields']['timeslot_capacity_c'] = [
+    'name' => 'timeslot_capacity_c',
+    'vname' => 'LBL_TIMESLOT_CAPACITY',
+    'type' => 'int',
+    'len' => 11,
+    'default' => 0,
+    'studio' => 'visible',
+];
+
 $dictionary['FP_events']['fields']['virtual_meeting_url_c'] = [
     'name' => 'virtual_meeting_url_c',
     'vname' => 'LBL_VIRTUAL_MEETING_URL',

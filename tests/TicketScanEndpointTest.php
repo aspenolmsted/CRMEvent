@@ -42,6 +42,15 @@ checkTicketScan(
     count(ev_RegistrationTicketScanner::ticketsForRegistration($registration, [])) === 2,
     'General-admission quantity was not respected'
 );
+$gaFirst = ev_RegistrationTicketRenderer::makeTicketId($registration->id, '', 1);
+$gaSecond = ev_RegistrationTicketRenderer::makeTicketId($registration->id, '', 2);
+$registration->quantity = 1;
+$registration->selected_ticket_type_map = '{"GA-2":"type"}';
+$remainingGa = ev_RegistrationTicketScanner::ticketsForRegistration($registration, []);
+checkTicketScan(ev_RegistrationTicketScanner::resolveTicket($registration, $remainingGa, $gaFirst) === null,
+    'A returned general-admission ticket remained valid');
+checkTicketScan(ev_RegistrationTicketScanner::resolveTicket($registration, $remainingGa, $gaSecond) !== null,
+    'The remaining general-admission ticket changed barcode after a return');
 checkTicketScan(ev_RegistrationTicketScanner::isCheckinAllowed('Paid'), 'Paid registration was rejected');
 checkTicketScan(!ev_RegistrationTicketScanner::isCheckinAllowed('Cancelled'), 'Cancelled registration was accepted');
 checkTicketScan(

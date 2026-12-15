@@ -12,6 +12,22 @@ class ev_RegistrationsViewEdit extends ViewEdit
     {
         parent::display();
         echo '<p id="crmevent-staff-quote" role="status">Select a ticket type and quantity to see the suggested total.</p>';
+        $slotValue = (string) ($this->bean->timeslot_start ?? '');
+        if (!empty($this->bean->id)) {
+            $db = DBManagerFactory::getInstance();
+            $id = $db->quote((string) $this->bean->id);
+            $result = $db->query("SELECT timeslot_start FROM ev_registrations WHERE id = '{$id}' AND deleted = 0");
+            $row = $result ? $db->fetchByAssoc($result) : null;
+            if ($row) {
+                $slotValue = (string) ($row['timeslot_start'] ?? '');
+            }
+        }
+        $slot = htmlspecialchars($slotValue, ENT_QUOTES, 'UTF-8');
+        $event = htmlspecialchars((string) ($this->bean->event_id ?? ''), ENT_QUOTES, 'UTF-8');
+        echo '<div id="crmevent-slot-control" data-event="' . $event . '" data-slot="' . $slot
+            . '" data-existing="' . (!empty($this->bean->id) ? '1' : '0')
+            . '" hidden><label for="crmevent-slot">Timeslot </label><select id="crmevent-slot" name="timeslot_start"></select>'
+            . '<span id="crmevent-slot-status" role="status"></span></div>';
         echo <<<'HTML'
 <script>
 function openTicketTypePopupForEvent() {
@@ -45,6 +61,59 @@ function openTicketTypePopupForEvent() {
 (function() {
     var lastEventId = '';
     var lastQuoteKey = '';
+    var slotEventId = null;
+    var slotRequest = 0;
+    var slotControl = document.getElementById('crmevent-slot-control');
+    var slotSelect = document.getElementById('crmevent-slot');
+    var originalEvent = slotControl.getAttribute('data-event');
+    var originalSlot = slotControl.getAttribute('data-slot');
+    var existingRegistration = slotControl.getAttribute('data-existing') === '1';
+    var editForm = document.forms['EditView'];
+    if (editForm) editForm.appendChild(slotControl);
+
+    function refreshSlots(eventId) {
+        if (eventId === slotEventId) return;
+        slotEventId = eventId;
+        var request = ++slotRequest;
+        slotControl.hidden = !eventId;
+        slotSelect.disabled = true;
+        slotSelect.replaceChildren();
+        document.getElementById('crmevent-slot-status').textContent = eventId ? ' Loading timeslots...' : '';
+        if (!eventId) return;
+        fetch('index.php?module=ev_Registrations&action=Timeslots&event_id=' + encodeURIComponent(eventId))
+            .then(function (response) {
+                if (!response.ok) throw new Error('Unable to load timeslots.');
+                return response.json();
+            })
+            .then(function (data) {
+                if (request !== slotRequest) return;
+                slotControl.hidden = !data.enabled;
+                document.getElementById('crmevent-slot-status').textContent = '';
+                if (!data.enabled) return;
+                slotSelect.disabled = false;
+                slotSelect.required = !(existingRegistration && eventId === originalEvent && !originalSlot);
+                slotSelect.add(new Option('-- Select a timeslot --', ''));
+                var previous = eventId === originalEvent ? originalSlot : '';
+                var found = false;
+                data.slots.forEach(function (slot) {
+                    var option = new Option(slot.label + ' (' + slot.remaining + ' remaining)', slot.start);
+                    option.disabled = slot.remaining <= 0 && slot.start !== previous;
+                    option.selected = slot.start === previous && previous !== '';
+                    found = found || option.selected;
+                    slotSelect.add(option);
+                });
+                if (previous && !found) {
+                    slotSelect.add(new Option(previous + ' UTC (previous selection)', previous, true, true));
+                }
+            })
+            .catch(function () {
+                if (request !== slotRequest) return;
+                document.getElementById('crmevent-slot-status').textContent = ' Unable to load timeslots; reload before saving.';
+                slotSelect.disabled = false;
+                slotSelect.required = true;
+                slotSelect.add(new Option('-- Timeslots unavailable --', ''));
+            });
+    }
 
     function refreshQuote(form) {
         var eventId = form.event_id && form.event_id.value;
@@ -80,6 +149,7 @@ function openTicketTypePopupForEvent() {
         if (!form || !form.event_id) return;
 
         var eid = form.event_id.value || '';
+        refreshSlots(eid);
 
         if (lastEventId !== '' && eid !== lastEventId) {
             if (form.ticket_type_id) form.ticket_type_id.value = '';

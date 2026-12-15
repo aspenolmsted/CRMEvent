@@ -4,7 +4,7 @@ Tags: events, ticketing, suitecrm, registration
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 2.2.14
+Stable tag: 2.2.15
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,14 +12,14 @@ SuiteCRM-backed event registration, ticketing, seat maps, and package subscripti
 
 == Description ==
 
-CRMEvent connects WordPress event pages to SuiteCRM. Use the [crmevent] shortcode to display events and manage registration, ticketing, seat maps, and package subscriptions.
+CRMEvent connects WordPress event pages to SuiteCRM. Use the [crmevent] shortcode to display events and manage registration, timed general-admission tickets, seat maps, and package subscriptions.
 
 Online payments require the CRMPayments plugin.
 
 == External services ==
 
 This plugin connects to a SuiteCRM installation configured by the site administrator. It sends
-registrant and purchaser details, selected events and seats, ticket and package selections, and
+registrant and purchaser details, selected events, timeslots and seats, ticket and package selections, and
 payment status/transaction references when a visitor registers, purchases a package, views or
 manages their tickets, or completes a ticket exchange. The destination is the SuiteCRM URL entered
 in the plugin settings; that installation may be operated by the site owner or by a separate

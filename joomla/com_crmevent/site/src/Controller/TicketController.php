@@ -90,7 +90,8 @@ class TicketController extends BaseController
                 $input->getString('target_event_id', ''),
                 $input->getString('target_seat_id', ''),
                 $input->getString('target_ticket_type_id', ''),
-                $email
+                $email,
+                $input->getString('target_timeslot_start', '')
             );
             $registrationId = (string) $pending['registration_id'];
             $chargeAmount = (float) $pending['charge_amount'];

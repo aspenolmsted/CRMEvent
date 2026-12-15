@@ -43,7 +43,7 @@ $crmeventCurrency = (string) ComponentHelper::getParams('com_crmevent')->get('cu
                 $crmeventTicketList = $crmeventRegistration['tickets'] ?? array();
                 $crmeventStatus = (string) ($crmeventRegistration['registration_status'] ?? '');
                 $crmeventTicketToken = (string) ($crmeventRegistration['checkin_token'] ?? '');
-                $crmeventEventStart = strtotime((string) ($crmeventEvent['date_start'] ?? ''));
+                $crmeventEventStart = strtotime(!empty($crmeventRegistration['timeslot_start']) ? (string) $crmeventRegistration['timeslot_start'] . ' UTC' : (string) ($crmeventEvent['date_start'] ?? ''));
                 $crmeventIsFutureEvent = $crmeventEventStart !== false && $crmeventEventStart > time();
                 ?>
                 <article class="card shadow-sm">
@@ -51,8 +51,8 @@ $crmeventCurrency = (string) ComponentHelper::getParams('com_crmevent')->get('cu
                         <div class="d-flex flex-wrap justify-content-between gap-3">
                             <div>
                                 <h2 class="h5 mb-1"><?php echo esc_html((string) ($crmeventEvent['name'] ?? $crmeventRegistration['name'] ?? 'Event registration')); ?></h2>
-                                <?php if (!empty($crmeventEvent['date_start'])) : ?>
-                                    <p class="text-muted mb-2"><?php echo esc_html((string) $crmeventEvent['date_start']); ?></p>
+                                <?php if (!empty($crmeventRegistration['timeslot_start']) || !empty($crmeventEvent['date_start'])) : ?>
+                                    <p class="text-muted mb-2"><?php echo esc_html((string) (($crmeventRegistration['timeslot_start'] ?? '') ?: $crmeventEvent['date_start'])); ?><?php echo !empty($crmeventRegistration['timeslot_start']) ? ' UTC' : ''; ?></p>
                                 <?php endif; ?>
                                 <?php if (!empty($crmeventRegistration['package_subscription_id'])) : ?>
                                     <p class="small mb-2">

@@ -38,6 +38,8 @@ class ev_Registrations extends Basic
     public $package_subscription_id;
     public $package_subscription_name;
     public $registration_status;
+    public $timeslot_start;
+    public $timeslot_display;
     public $quantity;
     public $amount_paid;
     public $checkout_fee;
@@ -63,6 +65,17 @@ class ev_Registrations extends Basic
     public $ticket_seat_name;
     public $ticket_number;
     public $ticket_count;
+
+    public function save($check_notify = false)
+    {
+        require_once 'modules/ev_Registrations/CRMEventTimeslots.php';
+        $lock = CRMEventTimeslots::beginSave($this);
+        try {
+            return parent::save($check_notify);
+        } finally {
+            CRMEventTimeslots::endSave($lock);
+        }
+    }
 
     public function retrieve($id = -1, $encode = true, $deleted = true)
     {

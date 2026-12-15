@@ -30,10 +30,12 @@ use Joomla\CMS\Language\Text;
                     <p style="color: #475569; font-size: 14px; margin: 6px 0;">
                         <strong><?php echo Text::_('COM_CRMEVENT_STARTS'); ?></strong> <?php echo htmlspecialchars($ev['date_start'], ENT_QUOTES, 'UTF-8'); ?>
                     </p>
+                    <?php if (empty($ev['timeslot_enabled_c'])) : ?>
                     <p style="color: #475569; font-size: 14px; margin: 6px 0;">
                         <strong><?php echo Text::_('COM_CRMEVENT_SEATS_AVAILABLE'); ?></strong>
                         <?php echo (int) ($ev['seats_remaining_c'] ?? 0); ?> / <?php echo (int) ($ev['capacity_c'] ?? 0); ?>
                     </p>
+                    <?php endif; ?>
                     <?php if (!empty($ev['description'])) : ?>
                         <p style="font-size: 14px; color: #334155;">
                             <?php echo nl2br(htmlspecialchars($ev['description'], ENT_QUOTES, 'UTF-8')); ?>

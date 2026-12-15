@@ -33,6 +33,8 @@ foreach ($crmeventSeats as $crmeventSeat) {
 }
 ksort($crmeventSeatTypes);
 $crmeventSeatTypes = array_values($crmeventSeatTypes);
+$isGa = trim((string) ($crmeventEvent['venue_id_c'] ?? '')) === '' || empty($crmeventSeats);
+if ($isGa) { $crmeventSeatTypes = array('Standard'); }
 
 // Normalize overview_image path if stored as a relative SuiteCRM path
 if (!empty($crmeventLayout['overview_image']) && strpos($crmeventLayout['overview_image'], 'http') !== 0) {
@@ -94,7 +96,7 @@ $crmeventEventId = (string) ($crmeventEvent['id'] ?? '');
     </div>
 
     <div class="row g-4">
-        <div class="col-lg-8">
+        <div class="col-lg-8" <?php echo $isGa ? 'style="display:none"' : ''; ?>>
             <div class="card shadow-sm">
                 <div id="crmevent-area-nav" class="card-header bg-white py-2 px-3 flex-wrap justify-content-between align-items-center gap-2" style="display: none;">
                     <div class="d-flex align-items-center gap-2">
@@ -121,6 +123,20 @@ $crmeventEventId = (string) ($crmeventEvent['id'] ?? '');
                 </div>
                 <div class="card-body">
                     <form id="crmevent-seat-form" action="<?php echo esc_url(Route::_('index.php?option=com_crmevent&task=registration.register&event_id=' . urlencode($crmeventEventId))); ?>" method="post">
+                        <?php if ($isGa) : ?>
+                            <label for="crmevent-ga-quantity" class="form-label">General admission tickets</label>
+                            <input type="number" id="crmevent-ga-quantity" name="ga_quantity" class="form-control mb-3" min="1" max="10000" step="1" value="1" required>
+                        <?php endif; ?>
+                        <?php if (!empty($crmeventEvent['timeslot_enabled_c'])) : ?>
+                            <label for="crmevent-timeslot" class="form-label">Time slot</label>
+                            <select id="crmevent-timeslot" name="timeslot_start" class="form-select mb-3" required>
+                                <option value="">Select a time slot</option>
+                                <?php foreach (($crmeventMapData['timeslots'] ?? array()) as $slot) : ?>
+                                    <?php if ((strtotime((string) ($slot['start'] ?? '') . ' UTC') ?: 0) <= time()) { continue; } ?>
+                                    <option value="<?php echo esc_attr((string) ($slot['start'] ?? '')); ?>" <?php echo (int) ($slot['remaining'] ?? 0) <= 0 ? 'disabled' : ''; ?>><?php echo esc_html((string) ($slot['label'] ?? $slot['start'] ?? '')); ?> (<?php echo (int) ($slot['remaining'] ?? 0); ?> available)</option>
+                                <?php endforeach; ?>
+                            </select>
+                        <?php endif; ?>
                         <?php if (!empty($crmeventSeatTypes)) : ?>
                             <div class="mb-3">
                                 <div class="form-label small fw-semibold">Ticket Type by Seat Type</div>

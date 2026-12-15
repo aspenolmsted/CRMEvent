@@ -243,14 +243,80 @@ if (CRMEventFees::settings()['ticket']['value'] !== 3.0) {
 
 require __DIR__ . '/../manifest.php';
 $copies = array_column($installdefs['copy'], 'to');
-if (!in_array('custom/Extension/modules/Administration/Ext/Administration/crmevent_fees.php', $copies, true)) {
+if (!in_array('custom/Extension/modules/Administration/Ext/Administration/crmevent_fees.php', $copies, true)
+    || !in_array('modules/ev_PackageSubscriptions', $copies, true)
+    || !in_array('custom/themes/default/images/crmevent-timeslots.png', $copies, true)) {
     throw new RuntimeException('The Administration link is not installed.');
 }
+$languageTargets = array();
+$adminLanguageSource = null;
+foreach ($installdefs['language'] as $language) {
+    $target = $language['to_module'] . ':' . $language['language'];
+    if (isset($languageTargets[$target])) {
+        throw new RuntimeException('Multiple language files overwrite the same installer target: ' . $target);
+    }
+    $languageTargets[$target] = true;
+    if ($target === 'Administration:en_us') {
+        $adminLanguageSource = str_replace('<basepath>', dirname(__DIR__), $language['from']);
+    }
+}
+if ($adminLanguageSource === null || !is_file($adminLanguageSource)) {
+    throw new RuntimeException('The Administration language file is not installed.');
+}
+$adminStrings = (static function ($file) {
+    $mod_strings = array();
+    require $file;
+    return $mod_strings;
+})($adminLanguageSource);
+foreach (array(
+    'LBL_CRMEVENT_ADMIN_TITLE',
+    'LBL_CRMEVENT_ADMIN_DESCRIPTION',
+    'LBL_CRMEVENT_FEES_TITLE',
+    'LBL_CRMEVENT_FEES_DESCRIPTION',
+    'LBL_CRMEVENT_TIMESLOT_TITLE',
+    'LBL_CRMEVENT_TIMESLOT_DESCRIPTION',
+) as $label) {
+    if (empty($adminStrings[$label])) {
+        throw new RuntimeException('Missing installed Administration label: ' . $label);
+    }
+}
+ob_start();
 require __DIR__ . '/../custom/Extension/modules/Administration/Ext/Administration/crmevent_fees.php';
+require __DIR__ . '/../custom/Extension/modules/Administration/Ext/Administration/crmevent_timeslots.php';
+$adminAssets = ob_get_clean();
+if ($adminAssets !== '') {
+    throw new RuntimeException('Administration metadata must not emit HTML when loaded by SuiteCRM 8.');
+}
+$previousApp = $GLOBALS['app'] ?? null;
+$savedAdminGroups = $admin_group_header;
+$GLOBALS['app'] = (object) array('headerDisplayed' => true);
+ob_start();
+require __DIR__ . '/../custom/Extension/modules/Administration/Ext/Administration/crmevent_fees.php';
+$legacyAdminAssets = ob_get_clean();
+$GLOBALS['app'] = $previousApp;
+$admin_group_header = $savedAdminGroups;
 require __DIR__ . '/../custom/Extension/modules/Administration/Ext/Language/en_us.crmevent_fees.php';
 if (($crmeventAdminOptions['Administration']['crmevent_fees'][4] ?? '') !== 'currencies'
-    || ($mod_strings['LBL_CRMEVENT_FEES_TITLE'] ?? '') !== 'CRMEvent Fees') {
-    throw new RuntimeException('The CRMEvent Fees administration label or icon is incorrect.');
+    || ($crmeventAdminOptions['Administration']['crmevent_timeslots'][4] ?? '') !== 'crmevent-timeslots'
+    || ($mod_strings['LBL_CRMEVENT_ADMIN_TITLE'] ?? '') !== 'CRMEvent Settings'
+    || ($mod_strings['LBL_CRMEVENT_FEES_TITLE'] ?? '') !== 'Fees'
+    || ($mod_strings['LBL_CRMEVENT_TIMESLOT_TITLE'] ?? '') !== 'Timeslot Events'
+    || strpos($legacyAdminAssets, 'data:image/webp;base64,' . base64_encode(file_get_contents(__DIR__ . '/../modules/ev_PackageSubscriptions/images/timeslots.webp'))) === false
+    || !is_file(__DIR__ . '/../modules/ev_PackageSubscriptions/images/timeslots.webp')
+    || !is_file(__DIR__ . '/../custom/themes/default/images/crmevent-timeslots.png')
+    || strpos((string) file_get_contents(__DIR__ . '/../modules/ev_PackageSubscriptions/images/admin-icons.css'), 'url("timeslots.webp")') === false) {
+    throw new RuntimeException('The CRMEvent Settings administration section is incorrect.');
+}
+$crmeventSettingsGroups = array_filter(
+    $admin_group_header,
+    static function ($group) {
+        return ($group[0] ?? '') === 'LBL_CRMEVENT_ADMIN_TITLE';
+    }
+);
+if (count($crmeventSettingsGroups) !== 1
+    || !isset(reset($crmeventSettingsGroups)[3]['Administration']['crmevent_fees'])
+    || (reset($crmeventSettingsGroups)[3]['Administration']['crmevent_timeslots'][4] ?? '') !== 'crmevent-timeslots') {
+    throw new RuntimeException('CRMEvent settings must share one Administration section.');
 }
 
 echo "Checkout fee tests passed\n";

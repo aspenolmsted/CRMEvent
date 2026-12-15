@@ -19,17 +19,7 @@ class ev_RegistrationTicketScanner
             return array_values($seats);
         }
 
-        $quantity = max(1, (int) ($registration->quantity ?? 1));
-        $tickets = array();
-        for ($index = 1; $index <= $quantity; $index++) {
-            $tickets[] = array(
-                'id' => '',
-                'name' => 'General Admission ' . $index . ' of ' . $quantity,
-                'ticket_type_name' => '',
-            );
-        }
-
-        return $tickets;
+        return ev_RegistrationTicketRenderer::generalAdmissionTickets($registration);
     }
 
     public static function resolveTicket($registration, array $tickets, $barcode)

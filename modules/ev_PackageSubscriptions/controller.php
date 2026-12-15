@@ -15,4 +15,10 @@ class ev_PackageSubscriptionsController extends SugarController
     {
         $this->view = 'feesettings';
     }
+
+    public function action_TimeslotSettings()
+    {
+        $this->view = 'timeslotsettings';
+    }
+
 }

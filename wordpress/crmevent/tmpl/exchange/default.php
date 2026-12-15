@@ -36,6 +36,7 @@ $crmeventOldPrice = (float) ($crmeventSource['price'] ?? 0);
             <div class="card-body">
                 <h2 class="h5"><?php echo esc_html(Text::_('COM_CRMEVENT_CURRENT_TICKET')); ?></h2>
                 <div><?php echo esc_html((string) ($crmeventSource['event_name'] ?? '')); ?></div>
+                <?php if (!empty($crmeventSource['event_date'])) : ?><div><?php echo esc_html((string) $crmeventSource['event_date']); ?><?php echo !empty($crmeventSource['timeslot_start']) ? ' UTC' : ''; ?></div><?php endif; ?>
                 <div class="text-muted">
                     <?php echo esc_html((string) ($crmeventSource['seat_name'] ?? '')); ?>
                     · <?php echo esc_html($crmeventCurrency . ' ' . number_format($crmeventOldPrice, 2)); ?>
@@ -67,6 +68,9 @@ $crmeventOldPrice = (float) ($crmeventSource['price'] ?? 0);
 
         <?php if ($crmeventEventId !== '') : ?>
             <?php
+            if (trim((string) ($crmeventEvent['venue_id_c'] ?? '')) === '' || empty($crmeventSeats)) {
+                $crmeventSeats = array(array('id' => 'GA-1', 'name' => 'General Admission', 'seat_status' => 'Available', 'seat_type' => 'Standard'));
+            }
             $crmeventAvailableSeats = array_values(array_filter($crmeventSeats, static function (array $seat): bool {
                 return (string) ($seat['seat_status'] ?? '') === 'Available';
             }));
@@ -81,6 +85,16 @@ $crmeventOldPrice = (float) ($crmeventSource['price'] ?? 0);
                         <input type="hidden" name="source_seat_id" value="<?php echo esc_attr((string) $crmeventSource['seat_id']); ?>">
                         <input type="hidden" name="target_event_id" value="<?php echo esc_attr($crmeventEventId); ?>">
                         <input type="hidden" name="payment_method_token" id="crmevent-payment-token" value="">
+                        <?php if (!empty($crmeventEvent['timeslot_enabled_c'])) : ?>
+                            <label for="crmevent-target-timeslot" class="form-label">Replacement time slot</label>
+                            <select id="crmevent-target-timeslot" name="target_timeslot_start" class="form-select mb-3" required>
+                                <option value="">Select a time slot</option>
+                                <?php foreach (($crmeventMapData['timeslots'] ?? array()) as $slot) : ?>
+                                    <?php if ((strtotime((string) ($slot['start'] ?? '') . ' UTC') ?: 0) <= time()) { continue; } ?>
+                                    <option value="<?php echo esc_attr((string) ($slot['start'] ?? '')); ?>" <?php echo (int) ($slot['remaining'] ?? 0) <= 0 ? 'disabled' : ''; ?>><?php echo esc_html((string) ($slot['label'] ?? $slot['start'] ?? '')); ?> (<?php echo (int) ($slot['remaining'] ?? 0); ?> available)</option>
+                                <?php endforeach; ?>
+                            </select>
+                        <?php endif; ?>
 
                         <div class="mb-3">
                             <label for="crmevent-target-seat" class="form-label"><?php echo esc_html(Text::_('COM_CRMEVENT_REPLACEMENT_SEAT')); ?></label>

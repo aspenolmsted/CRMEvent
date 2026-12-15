@@ -186,6 +186,7 @@ unset($eventData);
                         <input type="hidden" name="selected_seats_by_event" id="crmevent-package-seats-json" value="{}">
                         <input type="hidden" name="ticket_types_by_event" id="crmevent-package-types-json" value="{}">
                         <input type="hidden" name="ga_quantities_by_event" id="crmevent-package-ga-json" value="{}">
+                        <input type="hidden" name="timeslots_by_event" id="crmevent-package-timeslots-json" value="{}">
                         <input type="hidden" name="payment_method_token" id="crmevent-package-payment-token" value="">
                         <input type="hidden" name="expected_total" id="crmevent-package-expected-total" value="">
                         <div class="d-flex justify-content-between"><span><?php echo Text::_('COM_CRMEVENT_FEES'); ?></span><span id="crmevent-package-fee">$0.00</span></div>
@@ -232,6 +233,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var typesByEvent = {};
     var includedOptional = {};
     var gaQty = {};
+    var timeslotsByEvent = {};
     events.forEach(function (item) {
         var id = String(item.event_id);
         selectedByEvent[id] = new Set((item.selected_seat_ids || []).map(String));
@@ -489,6 +491,25 @@ document.addEventListener('DOMContentLoaded', function () {
         note.textContent = 'This event has no seating chart. Choose how many tickets you want; seats are not assigned.';
         panel.appendChild(title);
         panel.appendChild(note);
+        if (item.event && Number(item.event.timeslot_enabled_c) === 1 && !payload.subscriber_view) {
+            var slotSelect = document.createElement('select');
+            slotSelect.className = 'form-select mb-3';
+            slotSelect.setAttribute('aria-label', 'Time slot');
+            var placeholder = document.createElement('option');
+            placeholder.value = ''; placeholder.textContent = 'Select a time slot'; slotSelect.appendChild(placeholder);
+            (item.timeslots || []).forEach(function (slot) {
+                var slotTime = Date.parse(String(slot.start || '').replace(' ', 'T') + 'Z');
+                if (!slotTime || slotTime <= Date.now()) return;
+                var option = document.createElement('option');
+                option.value = String(slot.start || '');
+                option.textContent = String(slot.label || slot.start || '') + ' (' + Number(slot.remaining || 0) + ' available)';
+                option.disabled = Number(slot.remaining || 0) <= 0;
+                slotSelect.appendChild(option);
+            });
+            slotSelect.value = timeslotsByEvent[id] || '';
+            slotSelect.addEventListener('change', function () { timeslotsByEvent[id] = slotSelect.value; updateCart(); });
+            panel.appendChild(slotSelect);
+        }
         if (payload.subscriber_view) {
             return;
         }
@@ -732,6 +753,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 var qty = gaQty[id] || 0;
                 if (item.required && qty === 0) valid = false;
                 if (qty > 0) {
+                    if (item.event && Number(item.event.timeslot_enabled_c) === 1 && !timeslotsByEvent[id]) valid = false;
                     selectedEvents.push(item);
                     counts.push(qty);
                     if (seatCount === null) seatCount = qty;
@@ -822,6 +844,7 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('crmevent-package-seats-json').value = JSON.stringify(selectedByEventToObject());
         document.getElementById('crmevent-package-types-json').value = JSON.stringify(typesByEvent);
         document.getElementById('crmevent-package-ga-json').value = JSON.stringify(gaQty);
+        document.getElementById('crmevent-package-timeslots-json').value = JSON.stringify(timeslotsByEvent);
         if (paymentSection) paymentSection.style.display = gateway === 'stripe' && total > 0 ? 'block' : 'none';
         document.getElementById('crmevent-package-submit').disabled = !valid || !allRequiredSelected || selectedCount === 0;
         renderTabs();

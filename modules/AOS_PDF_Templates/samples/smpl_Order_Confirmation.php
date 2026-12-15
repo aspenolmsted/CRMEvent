@@ -17,6 +17,7 @@ class smpl_Order_Confirmation
 <tr><td style="width: 35%; border-bottom: 1px solid #d1d5db;"><strong>Confirmation</strong></td><td style="border-bottom: 1px solid #d1d5db;">$ev_registrations_name</td></tr>
 <tr><td style="border-bottom: 1px solid #d1d5db;"><strong>Event</strong></td><td style="border-bottom: 1px solid #d1d5db;">$event_name_name</td></tr>
 <tr><td style="border-bottom: 1px solid #d1d5db;"><strong>Starts</strong></td><td style="border-bottom: 1px solid #d1d5db;">$event_name_date_start</td></tr>
+<tr><td style="border-bottom: 1px solid #d1d5db;"><strong>Timeslot</strong></td><td style="border-bottom: 1px solid #d1d5db;">$ev_registrations_timeslot_display</td></tr>
 <tr><td style="border-bottom: 1px solid #d1d5db;"><strong>Attendee</strong></td><td style="border-bottom: 1px solid #d1d5db;">$contact_name_first_name $contact_name_last_name</td></tr>
 <tr><td style="border-bottom: 1px solid #d1d5db;"><strong>Purchased by</strong></td><td style="border-bottom: 1px solid #d1d5db;">$purchased_by_contact_name_first_name $purchased_by_contact_name_last_name</td></tr>
 <tr><td style="border-bottom: 1px solid #d1d5db;"><strong>Seats</strong></td><td style="border-bottom: 1px solid #d1d5db;">$ev_registrations_assigned_seats_summary</td></tr>

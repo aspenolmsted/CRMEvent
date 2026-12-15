@@ -49,6 +49,9 @@ checkPaymentMethod($app_list_strings['ev_payment_method_list'] === [
 class TestDatabase
 {
     public static $excludeFees = 0;
+    public static $registrationQuantity = 1;
+    public static $registrationStatus = 'Confirmed';
+    public static $registrationEvent = 'event-1';
     public function quote($value) { return $value; }
     public function quoted($value) { return "'$value'"; }
     public function query($sql)
@@ -68,8 +71,16 @@ class TestDatabase
         if (strpos($sql, 'FROM email_addr_bean_rel') !== false) {
             return new ArrayIterator([['bean_id' => 'contact-1']]);
         }
+        if (strpos($sql, 'FROM fp_events WHERE') !== false) {
+            return new ArrayIterator([['date_start' => '2026-01-01 12:00:00', 'date_end' => '2026-01-01 12:00:00']]);
+        }
         if (strpos($sql, 'FROM ev_registrations') !== false) {
-            return new ArrayIterator([['id' => 'registration-1', 'event_id' => 'event-1', 'quantity' => 1]]);
+            if (strpos($sql, 'SUM(quantity)') !== false) {
+                return new ArrayIterator([]);
+            }
+            return new ArrayIterator([['id' => 'registration-1', 'event_id' => self::$registrationEvent,
+                'quantity' => self::$registrationQuantity, 'timeslot_start' => null,
+                'registration_status' => self::$registrationStatus]]);
         }
         throw new RuntimeException('Unexpected query');
     }
@@ -92,9 +103,11 @@ class DBManagerFactory
 class TestEnrollmentBean extends stdClass
 {
     public $id;
+    public function ACLAccess($action) { return true; }
     public function save()
     {
         $this->id = $this->id ?: 'subscription-1';
+        return $this->id;
     }
 }
 
@@ -102,6 +115,7 @@ class BeanFactory
 {
     public static $created = [];
     public static $existing = [];
+    public static $timed = false;
     public static function getBean($module, $id = null)
     {
         if ($module === 'Administration') {
@@ -113,7 +127,18 @@ class BeanFactory
         if (isset(self::$existing[$module])) {
             return self::$existing[$module];
         }
-        return (object) ['id' => $id, 'name' => 'Event', 'date_start' => '2026-01-01'];
+        $bean = new TestEnrollmentBean();
+        $bean->id = $id;
+        $bean->name = 'Event';
+        $bean->date_start = '2026-01-01';
+        if ($module === 'FP_events' && self::$timed) {
+            $bean->timeslot_enabled_c = 1;
+            $bean->timeslot_capacity_c = 10;
+            $bean->timeslot_interval_c = 30;
+            $bean->timeslot_start_c = '10:00';
+            $bean->timeslot_end_c = '11:00';
+        }
+        return $bean;
     }
     public static function newBean($module)
     {
@@ -154,6 +179,46 @@ $process->invoke($view);
 checkPaymentMethod(BeanFactory::$existing['ev_PackageSubscriptions']->checkout_fee === 3.75, 'Editing recalculated the original package fee');
 checkPaymentMethod(BeanFactory::$existing['ev_PackageSubscriptions']->checkout_total === 28.75, 'Editing changed the original fee in the total');
 
+BeanFactory::$timed = true;
+BeanFactory::$existing['ev_Registrations']->timeslot_start = null;
+$process->invoke($view);
+checkPaymentMethod(BeanFactory::$existing['ev_Registrations']->timeslot_start === null,
+    'An unchanged legacy package registration lost its empty slot.');
+TestDatabase::$registrationQuantity = 2;
+$process->invoke($view);
+TestDatabase::$registrationQuantity = 1;
+$_POST['ga']['event-1'] = 2;
+try {
+    $process->invoke($view);
+    throw new RuntimeException('An increased legacy registration was accepted without a slot');
+} catch (RuntimeException $e) {
+    checkPaymentMethod($e->getMessage() === 'Choose a timeslot.', 'Unexpected increased legacy error');
+}
+$_POST['ga']['event-1'] = 1;
+TestDatabase::$registrationStatus = 'Cancelled';
+try {
+    $process->invoke($view);
+    throw new RuntimeException('An inactive legacy registration was accepted without a slot');
+} catch (RuntimeException $e) {
+    checkPaymentMethod($e->getMessage() === 'Choose a timeslot.', 'Unexpected inactive legacy error');
+}
+TestDatabase::$registrationStatus = 'Confirmed';
+TestDatabase::$registrationEvent = 'event-2';
+try {
+    $process->invoke($view);
+    throw new RuntimeException('An unrelated legacy registration was accepted without a slot');
+} catch (RuntimeException $e) {
+    checkPaymentMethod($e->getMessage() === 'Choose a timeslot.', 'Unexpected unrelated legacy error');
+}
+TestDatabase::$registrationEvent = 'event-1';
+unset($_POST['record']);
+try {
+    $process->invoke($view);
+    throw new RuntimeException('A new package registration was accepted without a slot');
+} catch (RuntimeException $e) {
+    checkPaymentMethod($e->getMessage() === 'Choose a timeslot.', 'Unexpected new registration error');
+}
+BeanFactory::$timed = false;
 BeanFactory::$existing = [];
 BeanFactory::$created = [];
 unset($_POST['record']);

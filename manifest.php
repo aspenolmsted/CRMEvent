@@ -21,7 +21,7 @@ $manifest = array(
     'name' => 'CRMEvent',
     'published_date' => '2026-12-13 11:43:43',
     'type' => 'module',
-    'version' => '1.0.32',
+    'version' => '1.0.41',
     'remove_tables' => 'prompt',
 );
 
@@ -143,6 +143,14 @@ $installdefs = array(
         array(
             'from' => '<basepath>/custom/Extension/modules/Administration/Ext/Administration/crmevent_fees.php',
             'to' => 'custom/Extension/modules/Administration/Ext/Administration/crmevent_fees.php',
+        ),
+        array(
+            'from' => '<basepath>/custom/Extension/modules/Administration/Ext/Administration/crmevent_timeslots.php',
+            'to' => 'custom/Extension/modules/Administration/Ext/Administration/crmevent_timeslots.php',
+        ),
+        array(
+            'from' => '<basepath>/custom/themes/default/images/crmevent-timeslots.png',
+            'to' => 'custom/themes/default/images/crmevent-timeslots.png',
         ),
         array(
             'from' => '<basepath>/modules/AOS_PDF_Templates/samples/smpl_Order_Confirmation.php',

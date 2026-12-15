@@ -1,6 +1,6 @@
 # CRMEvent — Event Ticketing, Registration & Interactive Venue Seating for SuiteCRM & Joomla / WordPress
 
-**Version:** 2.2.13 (Joomla component) / 1.0.32 (SuiteCRM package)
+**Version:** 2.2.14 (Joomla component) / 1.0.35 (SuiteCRM package)
 **Author:** Aspen Olmsted ([alliance.biz](https://alliance.biz))  
 **Compatibility:** SuiteCRM 7.x / 8.x (SugarCRM 6.5 – 8.x CE) & Joomla 4.x / 5.x  
 
@@ -47,9 +47,19 @@ For larger venues, add an overview floorplan in **Area Maps**, draw polygons for
 
 After installing an update that adds pricing fields, run SuiteCRM **Quick Repair and Rebuild** so the `ev_ticket_types` and `ev_registrations` tables are updated.
 
+### Timed general-admission tickets
+
+On a general-admission event, enable **Timeslots** and use SuiteCRM's time controls for the daily start and end, then enter an interval in minutes and the capacity for each slot. The time controls follow the user's time format and normally offer 15-minute increments; existing non-quarter-hour minutes are retained. Set the shared timeslot timezone under **Admin → CRMEvent Settings → Timeslot Events**; until set, the server timezone is used. Slots are generated for every date from the event's start through its end in this timezone; the end time is exclusive, and midnight means the end of the day. Changing the timezone changes slot instants for all users; existing registrations retain their original instants and may not match the new schedule, so review them before changing it. Timeslot availability counts tickets in pending as well as confirmed registrations; cancelling, returning, or exchanging tickets releases their capacity. Pending registrations hold capacity until they are cancelled.
+
+Administrators can select and order events under **Admin → CRMEvent Settings → Timeslot Events**. **Registrations → Register by Timeslot** shows one date at a time in the shared timeslot timezone, defaulting to today; staff can choose another date. It hides full slots and slots that have ended, and hides an event when none of its slots remain available on that date. Availability is checked when the page loads and again at checkout. Staff can choose one timeslot per event, with multiple ticket types and quantities, optionally select a contact, and record a manual payment. The single-ticket transaction fee is charged once for the checkout. Joomla and WordPress customers can choose a slot for individual tickets and for each timed event in a package.
+
+After installing the SuiteCRM update, run **Quick Repair and Rebuild** and reload the page to refresh the Administration menu and icon. If the icon is still cached in SuiteCRM 8, run `php bin/console cache:clear` from the SuiteCRM root and reload.
+
+Install the matching SuiteCRM, Joomla, and WordPress updates and run **Quick Repair and Rebuild**, applying the generated database changes, before enabling timeslots. Capacity protection requires MySQL or MariaDB named-lock support.
+
 ### Checkout fees
 
-In SuiteCRM, an administrator can open **Admin → CRMEvent → CRMEvent Fees** to configure separate single-ticket and package fees, each with a per-ticket or per-package fee and a per-transaction fee. Choose a fixed amount or percentage for each and enter zero to disable it. Fixed values use the checkout currency. Percentage fees are calculated on the ticket subtotal, and each fee basis is rounded to cents before adding them. Fixed package fees apply once per package purchased, not once per event in the package. Fixed fees also apply when tickets are free. Fees do not apply to exchanges. Default fees are zero.
+In SuiteCRM, an administrator can open **Admin → CRMEvent Settings → Fees** to configure separate single-ticket and package fees, each with a per-ticket or per-package fee and a per-transaction fee. Choose a fixed amount or percentage for each and enter zero to disable it. Fixed values use the checkout currency. Percentage fees are calculated on the ticket subtotal, and each fee basis is rounded to cents before adding them. Fixed package fees apply once per package purchased, not once per event in the package. Fixed fees also apply when tickets are free. Fees do not apply to exchanges. Default fees are zero.
 
 Existing shared fee settings apply to both purchase types until the new settings are saved separately. Existing `$sugar_config['crmevent_fees']` settings remain effective until the screen is saved. After the first save, the values stored by the screen take precedence over that legacy configuration; subsequent edits to `config_override.php` do not change the fees.
 

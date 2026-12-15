@@ -1,6 +1,7 @@
 <?php
 
 define('sugarEntry', true);
+date_default_timezone_set('America/New_York');
 
 function checkPdfIntegration($condition, $message)
 {
@@ -21,8 +22,10 @@ checkPdfIntegration($ticket->getType() === 'ev_Registrations', 'Ticket type is i
 checkPdfIntegration(strpos($confirmation->getBody(), '$ev_registrations_name') !== false, 'Order confirmation is missing the confirmation code');
 checkPdfIntegration(strpos($confirmation->getBody(), '$event_name_name') !== false, 'Order confirmation is missing the event name');
 checkPdfIntegration(strpos($confirmation->getBody(), '$ev_registrations_amount_paid') !== false, 'Order confirmation is missing the paid amount');
+checkPdfIntegration(strpos($confirmation->getBody(), '$ev_registrations_timeslot_display') !== false, 'Order confirmation is missing the registration timeslot');
 checkPdfIntegration(strpos($ticket->getBody(), '{CRM_EVENT_TICKET_PAGES}') !== false, 'Ticket is missing its generation marker');
 checkPdfIntegration(strpos($ticket->getBody(), '$event_name_name') !== false, 'Ticket editor preview is missing its layout');
+checkPdfIntegration(strpos($ticket->getBody(), '$ev_registrations_timeslot_display') !== false, 'Ticket template is missing the registration timeslot');
 checkPdfIntegration(strpos($ticket->getBody(), '$ev_registrations_ticket_barcode') !== false, 'Ticket barcode is not a merge field');
 checkPdfIntegration(strpos($ticket->getBody(), '$ev_registrations_ticket_id') !== false, 'Ticket ID is not a merge field');
 
@@ -31,6 +34,7 @@ $registration = (object) [
     'name' => 'CONFIRM1',
     'registration_status' => 'Paid',
     'quantity' => 2,
+    'timeslot_start' => '2026-12-20 14:30:00',
     'ticket_type_name' => 'Standard',
     'event_name' => 'Concert',
     'contact_name' => 'Patron',
@@ -47,6 +51,7 @@ $ticketPages = ev_RegistrationTicketRenderer::buildPages(
     $contact
 );
 checkPdfIntegration(substr_count($ticketPages, 'Barcode placeholder') === 2, 'Expected one barcode placeholder per seat');
+checkPdfIntegration(substr_count($ticketPages, '2026-12-20 9:30 AM EST') === 2, 'Expected the local registration timeslot on each ticket');
 checkPdfIntegration(substr_count($ticketPages, 'page-break-before: always') === 1, 'Expected one page break between seat tickets');
 $seatATicketId = ev_RegistrationTicketRenderer::makeTicketId('registration-1', 'seat-a', 1);
 $seatBTicketId = ev_RegistrationTicketRenderer::makeTicketId('registration-1', 'seat-b', 2);
@@ -58,6 +63,10 @@ checkPdfIntegration($seatATicketId !== $seatBTicketId, 'Seat ticket IDs are not 
 $generalAdmissionPages = ev_RegistrationTicketRenderer::buildPages($registration, [], $event, $contact);
 checkPdfIntegration(substr_count($generalAdmissionPages, 'Barcode placeholder') === 2, 'Expected one barcode placeholder per general-admission ticket');
 checkPdfIntegration(strpos($generalAdmissionPages, 'General Admission 2 of 2') !== false, 'Second general-admission ticket is missing');
+$registrationWithoutTimeslot = clone $registration;
+$registrationWithoutTimeslot->timeslot_start = '';
+$legacyTicketPages = ev_RegistrationTicketRenderer::buildPages($registrationWithoutTimeslot, [], $event, $contact);
+checkPdfIntegration(strpos($legacyTicketPages, '<strong>Timeslot:</strong>') === false, 'Legacy tickets should omit an empty timeslot');
 
 if (!class_exists('TCPDF2DBarcode')) {
     class TCPDF2DBarcode
@@ -132,6 +141,13 @@ $vardefsSource = file_get_contents(__DIR__ . '/../modules/ev_Registrations/varde
 foreach (array('ticket_id', 'ticket_barcode', 'ticket_seat_name', 'ticket_number', 'ticket_count') as $mergeField) {
     checkPdfIntegration(strpos($vardefsSource, "'{$mergeField}' => [") !== false, "Missing PDF merge field: {$mergeField}");
 }
+checkPdfIntegration(
+    strpos($vardefsSource, "'timeslot_start' => [") !== false
+        && strpos($vardefsSource, "'vname' => 'LBL_TIMESLOT_START_UTC'") !== false
+        && strpos($vardefsSource, "'dbType' => 'datetime'") !== false
+        && strpos($vardefsSource, 'UTC slot start datetime stored in the database.') !== false,
+    'Registration timeslot UTC database field is missing or not explicitly UTC'
+);
 
 $pdfLanguageInstalled = false;
 foreach ($installdefs['language'] as $languageDefinition) {
@@ -158,6 +174,12 @@ checkPdfIntegration($mod_strings['LBL_TICKET'] === 'Event Ticket - One Per Seat'
 
 $viewdefs = [];
 require __DIR__ . '/../modules/ev_Registrations/metadata/detailviewdefs.php';
+$registrationDetailPanels = $viewdefs['ev_Registrations']['DetailView']['panels'];
+$registrationDetailFields = [];
+array_walk_recursive($registrationDetailPanels, static function ($value) use (&$registrationDetailFields) {
+    $registrationDetailFields[] = $value;
+});
+checkPdfIntegration(in_array('timeslot_start', $registrationDetailFields, true), 'Registration detail view is missing the timeslot');
 $buttons = $viewdefs['ev_Registrations']['DetailView']['templateMeta']['form']['buttons'];
 checkPdfIntegration(
     strpos($buttons[3]['customCode'], "showPopup('pdf')") !== false

@@ -20,6 +20,7 @@ use Joomla\CMS\Uri\Uri;
             <?php if (!empty($registration['event_id'])) : ?>
                 <p class="mb-1">
                     <?php echo htmlspecialchars((string) ($registration['event_name'] ?? 'Event'), ENT_QUOTES, 'UTF-8'); ?>
+                    <?php if (!empty($registration['timeslot_start'])) : ?> — <?php echo htmlspecialchars((string) $registration['timeslot_start'], ENT_QUOTES, 'UTF-8'); ?> UTC<?php endif; ?>
                     — <?php echo htmlspecialchars(implode(', ', array_map('strval', $registration['seats'] ?? array())), ENT_QUOTES, 'UTF-8'); ?>
                     <a href="<?php echo Uri::base() . 'index.php?option=com_crmevent&view=seatmap&event_id=' . urlencode((string) $registration['event_id']); ?>">View map</a>
                 </p>
@@ -29,6 +30,9 @@ use Joomla\CMS\Uri\Uri;
     <p style="color: #334155; font-size: 15px; margin-bottom: 10px;">
         <strong>Registration Reference:</strong> <?php echo htmlspecialchars($this->registrationId, ENT_QUOTES, 'UTF-8'); ?>
     </p>
+    <?php endif; ?>
+    <?php if (!empty($this->singleConfirmation['timeslot_start'])) : ?>
+        <p><strong>Time slot:</strong> <?php echo htmlspecialchars((string) $this->singleConfirmation['timeslot_start'], ENT_QUOTES, 'UTF-8'); ?> UTC</p>
     <?php endif; ?>
 
     <?php if ($this->txRef !== '') : ?>

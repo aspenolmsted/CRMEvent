@@ -20,6 +20,7 @@ use Alliance\CrmEvent\Compat\Uri;
             <?php if (!empty($crmeventRegistration['event_id'])) : ?>
                 <p class="mb-1">
                     <?php echo esc_html((string) ($crmeventRegistration['event_name'] ?? 'Event')); ?>
+                    <?php if (!empty($crmeventRegistration['timeslot_start'])) : ?> — <?php echo esc_html((string) $crmeventRegistration['timeslot_start']); ?> UTC<?php endif; ?>
                     — <?php echo esc_html(implode(', ', array_map('strval', $crmeventRegistration['seats'] ?? array()))); ?>
                     <a href="<?php echo esc_url(Uri::base() . 'index.php?option=com_crmevent&view=seatmap&event_id=' . urlencode((string) $crmeventRegistration['event_id'])); ?>">View map</a>
                 </p>
@@ -29,6 +30,9 @@ use Alliance\CrmEvent\Compat\Uri;
     <p style="color: #334155; font-size: 15px; margin-bottom: 10px;">
         <strong>Registration Reference:</strong> <?php echo esc_html($this->registrationId); ?>
     </p>
+    <?php endif; ?>
+    <?php if (!empty($this->singleConfirmation['timeslot_start'])) : ?>
+        <p><strong>Time slot:</strong> <?php echo esc_html((string) $this->singleConfirmation['timeslot_start']); ?> UTC</p>
     <?php endif; ?>
 
     <?php if ($this->txRef !== '') : ?>

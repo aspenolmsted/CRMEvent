@@ -59,7 +59,7 @@ class RegistrationController extends BaseController
 
         $redirectUrl = $this->getSeatmapRedirectUrl($eventId);
 
-        if ($eventId === '' || empty($seatIds)) {
+        if ($eventId === '' || (empty($seatIds) && $input->getInt('ga_quantity', 0) < 1)) {
             $this->app->enqueueMessage(Text::_('COM_CRMEVENT_SELECT_SEAT'), 'warning');
             $this->setRedirect($redirectUrl);
             return false;
@@ -79,6 +79,9 @@ class RegistrationController extends BaseController
                 'event_id'                        => $eventId,
                 'ticket_type_ids_by_seat_type'    => $ticketTypeIdsBySeatType,
                 'seat_ids'                        => $seatIds,
+                'general_admission'               => $input->getInt('ga_quantity', 0) > 0,
+                'ga_quantity'                     => $input->getInt('ga_quantity', 0),
+                'timeslot_start'                  => $input->getString('timeslot_start', ''),
                 'first_name'                      => $firstName,
                 'last_name'                       => $lastName,
                 'email'                           => $email,
@@ -87,6 +90,7 @@ class RegistrationController extends BaseController
             ));
 
             $registrationId = (string) $pending['registration_id'];
+            $this->app->setUserState('com_crmevent.single_confirmation', $pending);
             $totalAmount    = (float) $pending['total_amount'];
             $expectedTotal = trim($input->getString('expected_total', ''));
             if (!is_numeric($expectedTotal) || (int) round((float) $expectedTotal * 100) !== (int) round($totalAmount * 100)) {
@@ -274,6 +278,7 @@ class RegistrationController extends BaseController
                 'event_name' => (string) ($registration['event_name'] ?? 'Event'),
                 'event_id' => (string) ($registration['event_id'] ?? ''),
                 'seats' => $registration['seats'] ?? array(),
+                'timeslot_start' => (string) ($registration['timeslot_start'] ?? ''),
             );
         }
 
@@ -302,8 +307,9 @@ class RegistrationController extends BaseController
         $selectedSeats = json_decode($input->getString('selected_seats_by_event', '{}'), true);
         $ticketTypes = json_decode($input->getString('ticket_types_by_event', '{}'), true);
         $gaQuantities = json_decode($input->getString('ga_quantities_by_event', '{}'), true);
+        $timeslots = json_decode($input->getString('timeslots_by_event', '{}'), true);
         $redirectUrl = $this->getPackageRedirectUrl($packageId);
-        if (!is_array($selectedSeats) || !is_array($ticketTypes) || !is_array($gaQuantities)) {
+        if (!is_array($selectedSeats) || !is_array($ticketTypes) || !is_array($gaQuantities) || !is_array($timeslots)) {
             $this->app->enqueueMessage('The package seat selection is invalid. Please select your seats again.', 'error');
             $this->setRedirect($redirectUrl);
             return false;
@@ -317,6 +323,7 @@ class RegistrationController extends BaseController
                 'selected_seats_by_event' => $selectedSeats,
                 'ticket_types_by_event' => $ticketTypes,
                 'ga_quantities_by_event' => $gaQuantities,
+                'timeslots_by_event' => $timeslots,
                 'first_name' => trim($input->getString('first_name', '')),
                 'last_name' => trim($input->getString('last_name', '')),
                 'email' => trim($input->getString('email', '')),
@@ -439,7 +446,7 @@ class RegistrationController extends BaseController
             $this->app->setUserState('com_crmevent.package_confirmation', array(
                 'subscription_id' => $subscriptionId,
                 'package_name' => $packageName,
-                'registrations' => array(),
+                'registrations' => $paymentData['registrations'] ?? array(),
                 'transaction_id' => $txRef,
             ));
             $this->setRedirect(

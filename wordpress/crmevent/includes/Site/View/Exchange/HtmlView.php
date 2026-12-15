@@ -36,7 +36,7 @@ class HtmlView extends BaseHtmlView
                     $client->getPublicEvents(),
                     static function (array $event): bool {
                         $start = strtotime((string) ($event['date_start'] ?? ''));
-                        return $start !== false && $start > time();
+                        return !empty($event['timeslot_enabled_c']) || ($start !== false && $start > time());
                     }
                 ));
 

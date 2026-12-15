@@ -1,0 +1,11 @@
+.admin-panel .suitepicon-admin-crmevent-timeslots {
+    display: inline-block;
+    width: 30px;
+    height: 30px;
+    vertical-align: middle;
+    background: url("timeslots.webp") center / contain no-repeat;
+}
+
+.admin-panel .suitepicon-admin-crmevent-timeslots::before {
+    content: none;
+}

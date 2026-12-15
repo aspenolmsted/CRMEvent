@@ -43,7 +43,7 @@ $currency = (string) \Joomla\CMS\Component\ComponentHelper::getParams('com_crmev
                 $ticketList = $registration['tickets'] ?? array();
                 $status = (string) ($registration['registration_status'] ?? '');
                 $ticketToken = (string) ($registration['checkin_token'] ?? '');
-                $eventStart = strtotime((string) ($event['date_start'] ?? ''));
+                $eventStart = strtotime(!empty($registration['timeslot_start']) ? (string) $registration['timeslot_start'] . ' UTC' : (string) ($event['date_start'] ?? ''));
                 $isFutureEvent = $eventStart !== false && $eventStart > time();
                 ?>
                 <article class="card shadow-sm">
@@ -51,8 +51,8 @@ $currency = (string) \Joomla\CMS\Component\ComponentHelper::getParams('com_crmev
                         <div class="d-flex flex-wrap justify-content-between gap-3">
                             <div>
                                 <h2 class="h5 mb-1"><?php echo htmlspecialchars((string) ($event['name'] ?? $registration['name'] ?? 'Event registration'), ENT_QUOTES, 'UTF-8'); ?></h2>
-                                <?php if (!empty($event['date_start'])) : ?>
-                                    <p class="text-muted mb-2"><?php echo htmlspecialchars((string) $event['date_start'], ENT_QUOTES, 'UTF-8'); ?></p>
+                                <?php if (!empty($registration['timeslot_start']) || !empty($event['date_start'])) : ?>
+                                    <p class="text-muted mb-2"><?php echo htmlspecialchars((string) (($registration['timeslot_start'] ?? '') ?: $event['date_start']), ENT_QUOTES, 'UTF-8'); ?><?php echo !empty($registration['timeslot_start']) ? ' UTC' : ''; ?></p>
                                 <?php endif; ?>
                                 <?php if (!empty($registration['package_subscription_id'])) : ?>
                                     <p class="small mb-2">

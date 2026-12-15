@@ -182,6 +182,19 @@ $dictionary['ev_Registrations'] = [
             'len' => '50',
             'default' => 'Confirmed',
         ],
+        'timeslot_start' => [
+            'name' => 'timeslot_start',
+            'vname' => 'LBL_TIMESLOT_START_UTC',
+            'type' => 'varchar',
+            'dbType' => 'datetime',
+            'comment' => 'UTC slot start datetime stored in the database.',
+        ],
+        'timeslot_display' => [
+            'name' => 'timeslot_display',
+            'vname' => 'LBL_TIMESLOT_DISPLAY',
+            'type' => 'varchar',
+            'source' => 'non-db',
+        ],
         'quantity' => [
             'name' => 'quantity',
             'vname' => 'LBL_QUANTITY',
@@ -430,6 +443,11 @@ $dictionary['ev_Registrations'] = [
             'name' => 'idx_ev_reg_event_contact',
             'type' => 'index',
             'fields' => ['event_id', 'contact_id', 'deleted'],
+        ],
+        [
+            'name' => 'idx_ev_reg_event_timeslot',
+            'type' => 'index',
+            'fields' => ['event_id', 'timeslot_start', 'deleted'],
         ],
         [
             'name' => 'idx_ev_reg_checkin_token',

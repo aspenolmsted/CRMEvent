@@ -263,6 +263,7 @@ if ($ttRes) {
 }
 
 require_once 'modules/ev_PackageSubscriptions/CRMEventFees.php';
+require_once 'modules/ev_Registrations/CRMEventTimeslots.php';
 
 try {
     $feeSettings = CRMEventFees::settings();
@@ -270,6 +271,11 @@ try {
     if (!$feeEvent || empty($feeEvent->id)) {
         throw new RuntimeException('Unable to load event fee settings.');
     }
+    $eventRow['timeslot_enabled_c'] = CRMEventTimeslots::isEnabled($feeEvent) ? 1 : 0;
+    if ($eventRow['timeslot_enabled_c'] && !empty($seats)) {
+        throw new RuntimeException('Timeslots are available only for general admission events.');
+    }
+    $timeslots = CRMEventTimeslots::slots($feeEvent);
 } catch (RuntimeException $e) {
     http_response_code(500);
     echo json_encode(array('error' => $e->getMessage()));
@@ -282,6 +288,7 @@ echo json_encode(array(
     'layout'       => $layout,
     'seats'        => $seats,
     'ticket_types' => $ticketTypes,
+    'timeslots'    => $timeslots,
     'fee_settings' => CRMEventFees::forPurchase($feeSettings, 'single', !empty($feeEvent->exclude_fees_c)),
     'package_fee_settings' => CRMEventFees::forPurchase($feeSettings, 'package'),
 ));

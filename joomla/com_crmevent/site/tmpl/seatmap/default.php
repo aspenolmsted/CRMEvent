@@ -34,6 +34,8 @@ foreach ($seats as $seat) {
 }
 ksort($seatTypes);
 $seatTypes = array_values($seatTypes);
+$isGa = trim((string) ($event['venue_id_c'] ?? '')) === '' || empty($seats);
+if ($isGa) { $seatTypes = array('Standard'); }
 
 // Normalize overview_image path if stored as a relative SuiteCRM path
 if (!empty($layout['overview_image']) && strpos($layout['overview_image'], 'http') !== 0) {
@@ -95,7 +97,7 @@ $eventId = htmlspecialchars((string) ($event['id'] ?? ''), ENT_QUOTES, 'UTF-8');
     </div>
 
     <div class="row g-4">
-        <div class="col-lg-8">
+        <div class="col-lg-8" <?php echo $isGa ? 'style="display:none"' : ''; ?>>
             <div class="card shadow-sm">
                 <div id="crmevent-area-nav" class="card-header bg-white py-2 px-3 flex-wrap justify-content-between align-items-center gap-2" style="display: none;">
                     <div class="d-flex align-items-center gap-2">
@@ -122,6 +124,20 @@ $eventId = htmlspecialchars((string) ($event['id'] ?? ''), ENT_QUOTES, 'UTF-8');
                 </div>
                 <div class="card-body">
                     <form id="crmevent-seat-form" action="<?php echo Route::_('index.php?option=com_crmevent&task=registration.register&event_id=' . $eventId); ?>" method="post">
+                        <?php if ($isGa) : ?>
+                            <label for="crmevent-ga-quantity" class="form-label">General admission tickets</label>
+                            <input type="number" id="crmevent-ga-quantity" name="ga_quantity" class="form-control mb-3" min="1" max="10000" step="1" value="1" required>
+                        <?php endif; ?>
+                        <?php if (!empty($event['timeslot_enabled_c'])) : ?>
+                            <label for="crmevent-timeslot" class="form-label">Time slot</label>
+                            <select id="crmevent-timeslot" name="timeslot_start" class="form-select mb-3" required>
+                                <option value="">Select a time slot</option>
+                                <?php foreach (($mapData['timeslots'] ?? array()) as $slot) : ?>
+                                    <?php if ((strtotime((string) ($slot['start'] ?? '') . ' UTC') ?: 0) <= time()) { continue; } ?>
+                                    <option value="<?php echo htmlspecialchars((string) ($slot['start'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" <?php echo (int) ($slot['remaining'] ?? 0) <= 0 ? 'disabled' : ''; ?>><?php echo htmlspecialchars((string) ($slot['label'] ?? $slot['start'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> (<?php echo (int) ($slot['remaining'] ?? 0); ?> available)</option>
+                                <?php endforeach; ?>
+                            </select>
+                        <?php endif; ?>
                         <?php if (!empty($seatTypes)) : ?>
                             <div class="mb-3">
                                 <div class="form-label small fw-semibold">Ticket Type by Seat Type</div>
@@ -295,6 +311,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     var selectedIds = new Set();
+    var gaInput = document.getElementById('crmevent-ga-quantity');
+    var slotInput = document.getElementById('crmevent-timeslot');
     var currentTotal = 0;
     var seatById = new Map();
     seats.forEach(function(s) {
@@ -798,7 +816,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (hiddenIdsEl) hiddenIdsEl.value = JSON.stringify(idsArr);
         if (hiddenTicketTypesEl) hiddenTicketTypesEl.value = JSON.stringify(ticketTypeIds);
         if (totalEl) totalEl.textContent = '$' + currentTotal.toFixed(2);
-        if (submitBtn) submitBtn.disabled = (idsArr.length === 0 || !allSeatsPriced);
+        if (submitBtn) submitBtn.disabled = (idsArr.length === 0 || !allSeatsPriced || (slotInput && !slotInput.value));
 
         if (paymentSectionEl) {
             paymentSectionEl.style.display = (paymentGateway === 'stripe' && currentTotal > 0) ? 'block' : 'none';
@@ -837,12 +855,27 @@ document.addEventListener('DOMContentLoaded', function() {
                     });
 
                     li.appendChild(labelSpan);
-                    li.appendChild(rmBtn);
+                    if (!gaInput) li.appendChild(rmBtn);
                     listEl.appendChild(li);
                 });
             }
         }
     }
+
+    function updateGaQuantity() {
+        if (!gaInput) return;
+        var qty = Math.min(10000, Math.max(0, parseInt(gaInput.value, 10) || 0));
+        selectedIds.clear();
+        for (var i = 1; i <= qty; i++) {
+            var id = 'GA-' + i;
+            seatById.set(id, {id: id, name: 'General Admission', seat_type: 'Standard'});
+            selectedIds.add(id);
+        }
+        updateCartUI();
+    }
+    if (gaInput) gaInput.addEventListener('input', updateGaQuantity);
+    if (slotInput) slotInput.addEventListener('change', updateCartUI);
+    updateGaQuantity();
 
     if (backToOverviewBtn) {
         backToOverviewBtn.addEventListener('click', function() {

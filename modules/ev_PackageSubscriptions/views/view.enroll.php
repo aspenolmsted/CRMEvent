@@ -5,6 +5,7 @@ if (!defined('sugarEntry') || !sugarEntry) {
 }
 
 require_once('include/MVC/View/SugarView.php');
+require_once 'modules/ev_PackageSubscriptions/CRMEventStaffTimeslots.php';
 
 class ev_PackageSubscriptionsViewEnroll extends SugarView
 {
@@ -12,14 +13,23 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
 
     public function preDisplay()
     {
-        if (!ACLController::checkAccess('ev_PackageSubscriptions', 'edit', true)) {
-            ACLController::displayNoAccess();
-            sugar_die('');
+        foreach (array('ev_PackageSubscriptions' => 'edit', 'ev_Registrations' => 'edit',
+            'FP_events' => 'view', 'ev_Packages' => 'view', 'ev_TicketTypes' => 'view', 'Contacts' => 'view') as $module => $action) {
+            if (!ACLController::checkAccess($module, $action, true)) {
+                ACLController::displayNoAccess();
+                sugar_die('');
+            }
         }
         parent::preDisplay();
 
         if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['do'] ?? '') === 'enroll') {
             try {
+                $token = $_POST['enroll_token'] ?? '';
+                if (!is_string($token) || empty($_SESSION['crmevent_enroll_token'])
+                    || !hash_equals($_SESSION['crmevent_enroll_token'], $token)) {
+                    throw new RuntimeException('The form has expired. Reload the page and try again.');
+                }
+                unset($_SESSION['crmevent_enroll_token']);
                 $subscriptionId = $this->processEnrollment();
                 SugarApplication::redirect('index.php?module=ev_PackageSubscriptions&action=DetailView&record=' . urlencode($subscriptionId));
             } catch (Throwable $e) {
@@ -40,11 +50,16 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
 
     private function loadPackage(string $packageId): array
     {
+        require_once 'modules/ev_Registrations/CRMEventTimeslots.php';
         $db = DBManagerFactory::getInstance();
         $pid = $db->quote($packageId);
         $pkgRes = $db->query("SELECT id, name, minimum_programs, exclude_fees FROM ev_packages WHERE id = '{$pid}' AND deleted = 0");
         $package = $pkgRes ? $db->fetchByAssoc($pkgRes) : null;
         if (!$package) {
+            throw new RuntimeException('Package not found.');
+        }
+        $packageBean = BeanFactory::getBean('ev_Packages', $packageId);
+        if (!$packageBean || empty($packageBean->id) || !$packageBean->ACLAccess('view')) {
             throw new RuntimeException('Package not found.');
         }
 
@@ -53,7 +68,7 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         while ($res && ($row = $db->fetchByAssoc($res))) {
             $eventId = (string) $row['event_id'];
             $eventBean = BeanFactory::getBean('FP_events', $eventId);
-            if (!$eventBean || empty($eventBean->id)) {
+            if (!$eventBean || empty($eventBean->id) || !$eventBean->ACLAccess('view')) {
                 continue;
             }
             $eid = $db->quote($eventId);
@@ -81,10 +96,16 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                 ORDER BY price ASC
             ");
             while ($typeRes && ($type = $db->fetchByAssoc($typeRes))) {
+                $typeBean = BeanFactory::getBean('ev_TicketTypes', (string) $type['id']);
+                if (!$typeBean || empty($typeBean->id) || !$typeBean->ACLAccess('view')) {
+                    continue;
+                }
                 $type['seat_type'] = trim((string) $type['seat_type']) ?: 'Standard';
                 $types[(string) $type['id']] = $type;
             }
 
+            $isGa = trim((string) ($eventBean->venue_id_c ?? '')) === '' || empty($seats);
+            $timed = empty($seats) && CRMEventTimeslots::isEnabled($eventBean);
             $events[$eventId] = array(
                 'id' => $eventId,
                 'name' => (string) $eventBean->name,
@@ -92,7 +113,9 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                 'program_id' => (string) ($eventBean->program_id_c ?? ''),
                 'program_name' => (string) ($eventBean->program_name_c ?? ''),
                 'required' => !empty($row['required']),
-                'general_admission' => trim((string) ($eventBean->venue_id_c ?? '')) === '' || empty($seats),
+                'general_admission' => $isGa,
+                'timed' => $timed,
+                'timeslots' => $timed ? CRMEventTimeslots::slots($eventBean) : array(),
                 'capacity' => (int) ($eventBean->capacity_c ?? 0),
                 'remaining' => (int) ($eventBean->seats_remaining_c ?? 0),
                 'seats' => $seats,
@@ -125,9 +148,16 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         ");
         $row = $res ? $db->fetchByAssoc($res) : null;
         if ($row && !empty($row['bean_id'])) {
-            return (string) $row['bean_id'];
+            $contact = BeanFactory::getBean('Contacts', (string) $row['bean_id']);
+            if (!$contact || empty($contact->id) || !$contact->ACLAccess('view')) {
+                throw new RuntimeException('The matching Contact is not accessible.');
+            }
+            return (string) $contact->id;
         }
 
+        if (!ACLController::checkAccess('Contacts', 'edit', true)) {
+            throw new RuntimeException('You cannot create a Contact.');
+        }
         $contact = BeanFactory::newBean('Contacts');
         $contact->first_name = $first;
         $contact->last_name = $last;
@@ -143,7 +173,7 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         $contactId = $this->cleanId($_POST['contact_id'] ?? '');
         if ($contactId !== '') {
             $contact = BeanFactory::getBean('Contacts', $contactId);
-            if (!$contact || empty($contact->id)) {
+            if (!$contact || empty($contact->id) || !$contact->ACLAccess('view')) {
                 throw new RuntimeException('The selected Contact could not be found.');
             }
 
@@ -178,10 +208,11 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         $package = $this->loadPackage($this->cleanId($_POST['package_id'] ?? ''));
         $subscriptionId = $this->cleanId($_POST['record'] ?? '');
         $subscription = $subscriptionId !== '' ? BeanFactory::getBean('ev_PackageSubscriptions', $subscriptionId) : null;
-        if ($subscriptionId !== '' && (!$subscription || empty($subscription->id))) {
+        if ($subscriptionId !== '' && (!$subscription || empty($subscription->id) || !$subscription->ACLAccess('edit'))) {
             throw new RuntimeException('The Package Subscription could not be found.');
         }
         $isEdit = $subscription !== null;
+        $originalSubscription = $isEdit ? clone $subscription : null;
         $status = ($_POST['status'] ?? '') === 'Pending' ? 'Pending' : 'Confirmed';
         $transactionId = trim((string) ($_POST['transaction_id'] ?? ''));
         $paymentMethod = (string) ($_POST['payment_method'] ?? '');
@@ -190,17 +221,25 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         }
         $existingRegistrations = array();
         $existingRegistrationQuantities = array();
+        $existingTimeslots = array();
+        $existingRegistrationStatuses = array();
         if ($isEdit) {
             $db = DBManagerFactory::getInstance();
             $sid = $db->quote($subscription->id);
             $res = $db->query("
-                SELECT id, event_id, quantity
+                SELECT id, event_id, quantity, timeslot_start, registration_status
                 FROM ev_registrations
                 WHERE package_subscription_id = '{$sid}' AND deleted = 0
             ");
             while ($res && ($row = $db->fetchByAssoc($res))) {
+                $existing = BeanFactory::getBean('ev_Registrations', (string) $row['id']);
+                if (!$existing || empty($existing->id) || !$existing->ACLAccess('edit')) {
+                    throw new RuntimeException('An event registration is not accessible.');
+                }
                 $existingRegistrations[(string) $row['event_id']] = (string) $row['id'];
                 $existingRegistrationQuantities[(string) $row['event_id']] = (int) ($row['quantity'] ?? 0);
+                $existingTimeslots[(string) $row['event_id']] = (string) ($row['timeslot_start'] ?? '');
+                $existingRegistrationStatuses[(string) $row['event_id']] = (string) ($row['registration_status'] ?? '');
             }
         }
 
@@ -214,6 +253,8 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
             $typeChoices = is_array($_POST['tt'][$eventId] ?? null) ? $_POST['tt'][$eventId] : array();
             $lines = array();
             $total = 0.0;
+            $timeslot = '';
+            $preserveTimeslot = false;
             if ($event['general_admission']) {
                 $qty = max(0, (int) ($_POST['ga'][$eventId] ?? 0));
                 $count = $qty;
@@ -223,8 +264,20 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                         throw new RuntimeException('Choose a package ticket type for ' . $event['name'] . '.');
                     }
                     $available = $event['remaining'] + (int) ($existingRegistrationQuantities[$eventId] ?? 0);
-                    if ($event['capacity'] > 0 && $qty > $available) {
+                    if (!$event['timed'] && $event['capacity'] > 0 && $qty > $available) {
                         throw new RuntimeException('Not enough general admission tickets remain for ' . $event['name'] . '.');
+                    }
+                    if ($event['timed']) {
+                        $selectedSlot = (string) ($_POST['timeslot'][$eventId] ?? '');
+                        $previousSlot = $existingTimeslots[$eventId] ?? '';
+                        $legacyUnchanged = isset($existingRegistrations[$eventId])
+                            && $selectedSlot === '' && $previousSlot === ''
+                            && !in_array($existingRegistrationStatuses[$eventId], array('Cancelled', 'Failed', 'Returned', 'Exchanged'), true)
+                            && $qty <= $existingRegistrationQuantities[$eventId];
+                        $preserveTimeslot = $legacyUnchanged;
+                        if (!$legacyUnchanged) {
+                            $timeslot = CRMEventStaffTimeslots::selection($event['timeslots'], $selectedSlot, $previousSlot);
+                        }
                     }
                     $price = round((float) $event['types'][$typeId]['price'], 2);
                     for ($i = 1; $i <= $qty; $i++) {
@@ -265,7 +318,8 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                 throw new RuntimeException('Every selected event must have the same number of seats/tickets.');
             }
             $seatCount = $count;
-            $plans[$eventId] = array('event' => $event, 'lines' => $lines, 'total' => round($total, 2));
+            $plans[$eventId] = array('event' => $event, 'lines' => $lines, 'total' => round($total, 2),
+                'timeslot' => $timeslot, 'preserve_timeslot' => $preserveTimeslot);
         }
         if (empty($plans)) {
             throw new RuntimeException('Select seats for at least one event.');
@@ -319,11 +373,13 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         $subscription->transaction_id = $transactionId;
         $subscription->payment_gateway = 'Staff';
         $subscription->selected_event_ids = json_encode(array_keys($plans));
-        $subscription->save();
-
         $registrations = array();
+        $originalRegistrations = array();
         $savedEventIds = array();
         try {
+            if (!$subscription->save()) {
+                throw new RuntimeException('Unable to save the package subscription.');
+            }
             foreach ($plans as $eventId => $plan) {
                 $event = $plan['event'];
                 $isGa = $event['general_admission'];
@@ -342,8 +398,17 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                 $registration = isset($existingRegistrations[$eventId])
                     ? BeanFactory::getBean('ev_Registrations', $existingRegistrations[$eventId])
                     : BeanFactory::newBean('ev_Registrations');
+                if (!$registration || (isset($existingRegistrations[$eventId]) && !$registration->ACLAccess('edit'))) {
+                    throw new RuntimeException('An event registration is not accessible.');
+                }
+                if (isset($existingRegistrations[$eventId])) {
+                    $originalRegistrations[(string) $registration->id] = clone $registration;
+                }
                 $registration->name = $event['name'] . ' - ' . $first . ' ' . $last . ' (' . $summary . ')';
                 $registration->event_id = $eventId;
+                if ($event['timed'] && !$plan['preserve_timeslot']) {
+                    $registration->timeslot_start = $plan['timeslot'];
+                }
                 $registration->contact_id = $contactId;
                 $registration->package_subscription_id = $subscription->id;
                 $registration->ticket_type_id = count($usedTypes) === 1 ? (string) key($usedTypes) : '';
@@ -357,8 +422,10 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                 $registration->selected_ticket_price_map = json_encode($priceMap);
                 $registration->assigned_seats_summary = $summary;
                 $registration->payment_gateway = 'Staff';
-                $registration->save();
                 $registrations[] = $registration;
+                if (!$registration->save()) {
+                    throw new RuntimeException('Unable to save an event registration.');
+                }
                 $savedEventIds[$eventId] = true;
             }
             foreach ($existingRegistrations as $eventId => $registrationId) {
@@ -367,19 +434,58 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                 }
                 $registration = BeanFactory::getBean('ev_Registrations', $registrationId);
                 if ($registration && !empty($registration->id)) {
+                    if (!$registration->ACLAccess('edit')) {
+                        throw new RuntimeException('An event registration is not accessible.');
+                    }
+                    $originalRegistrations[(string) $registration->id] = clone $registration;
                     $registration->registration_status = 'Cancelled';
                     $registration->selected_seat_ids = '[]';
-                    $registration->save();
+                    if (!$registration->save()) {
+                        throw new RuntimeException('Unable to cancel an event registration.');
+                    }
                 }
             }
         } catch (Throwable $e) {
-            if (!$isEdit) {
-                foreach ($registrations as $registration) {
-                    $registration->registration_status = 'Cancelled';
-                    $registration->save();
+            $cleanupFailures = array();
+            foreach ($registrations as $registration) {
+                if (empty($registration->id) || isset($originalRegistrations[(string) $registration->id])) {
+                    continue;
                 }
-                $subscription->subscription_status = 'Cancelled';
-                $subscription->save();
+                try {
+                    $registration->registration_status = 'Cancelled';
+                    if (!$registration->save()) {
+                        throw new RuntimeException('Cancellation failed.');
+                    }
+                } catch (Throwable $cleanup) {
+                    $cleanupFailures[] = (string) $registration->id;
+                }
+            }
+            foreach ($originalRegistrations as $id => $original) {
+                try {
+                    if (!$original->save()) {
+                        throw new RuntimeException('Restoration failed.');
+                    }
+                } catch (Throwable $cleanup) {
+                    $cleanupFailures[] = $id;
+                }
+            }
+            try {
+                if ($originalSubscription) {
+                    if (!$originalSubscription->save()) {
+                        throw new RuntimeException('Restoration failed.');
+                    }
+                } elseif (!empty($subscription->id)) {
+                    $subscription->subscription_status = 'Cancelled';
+                    if (!$subscription->save()) {
+                        throw new RuntimeException('Cancellation failed.');
+                    }
+                }
+            } catch (Throwable $cleanup) {
+                $cleanupFailures[] = 'subscription ' . (string) $subscription->id;
+            }
+            if ($cleanupFailures) {
+                throw new RuntimeException($e->getMessage() . ' Cleanup failed for: '
+                    . implode(', ', $cleanupFailures) . '. Check these records immediately.', 0, $e);
             }
             throw $e;
         }
@@ -394,7 +500,7 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         $db = DBManagerFactory::getInstance();
         $subscriptionId = $this->cleanId($_REQUEST['record'] ?? '');
         $subscription = $subscriptionId !== '' ? BeanFactory::getBean('ev_PackageSubscriptions', $subscriptionId) : null;
-        if ($subscriptionId !== '' && (!$subscription || empty($subscription->id))) {
+        if ($subscriptionId !== '' && (!$subscription || empty($subscription->id) || !$subscription->ACLAccess('edit'))) {
             $subscription = null;
             $subscriptionId = '';
         }
@@ -402,7 +508,10 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         $packages = array();
         $res = $db->query("SELECT id, name FROM ev_packages WHERE status = 'Active' AND deleted = 0 ORDER BY name ASC");
         while ($res && ($row = $db->fetchByAssoc($res))) {
-            $packages[] = $row;
+            $candidate = BeanFactory::getBean('ev_Packages', (string) $row['id']);
+            if ($candidate && !empty($candidate->id) && $candidate->ACLAccess('view')) {
+                $packages[] = $row;
+            }
         }
 
         echo '<div style="padding:15px;max-width:1000px;">';
@@ -437,6 +546,9 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         $post = $_POST;
         if (empty($post) && $subscription) {
             $contact = BeanFactory::getBean('Contacts', (string) $subscription->contact_id);
+            if ($contact && !$contact->ACLAccess('view')) {
+                $contact = null;
+            }
             $post = array(
                 'record' => (string) $subscription->id,
                 'contact_id' => (string) $subscription->contact_id,
@@ -457,7 +569,7 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
             );
             $sid = $db->quote((string) $subscription->id);
             $regRes = $db->query("
-                SELECT event_id, quantity, registration_status, ticket_type_id, selected_seat_ids, selected_ticket_type_map
+                SELECT event_id, quantity, registration_status, ticket_type_id, timeslot_start, selected_seat_ids, selected_ticket_type_map
                 FROM ev_registrations
                 WHERE package_subscription_id = '{$sid}' AND deleted = 0
                   AND registration_status NOT IN ('Cancelled', 'Failed', 'Returned', 'Exchanged')
@@ -468,6 +580,7 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
                 $seatIds = json_decode(html_entity_decode((string) $registration['selected_seat_ids'], ENT_QUOTES, 'UTF-8'), true);
                 $post['seats'][$eventId] = is_array($seatIds) ? $seatIds : array();
                 $post['ga'][$eventId] = (int) ($registration['quantity'] ?? 0);
+                $post['timeslot'][$eventId] = (string) ($registration['timeslot_start'] ?? '');
                 $typeMap = json_decode(html_entity_decode((string) $registration['selected_ticket_type_map'], ENT_QUOTES, 'UTF-8'), true);
                 if (($package['events'][$eventId]['general_admission'] ?? false) && !empty($registration['ticket_type_id'])) {
                     $post['tt'][$eventId]['Standard'] = (string) $registration['ticket_type_id'];
@@ -487,7 +600,11 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
             return $this->h($post[$key] ?? $default);
         };
 
-        echo '<form method="post" action="index.php?module=ev_PackageSubscriptions&action=Enroll&package_id=' . $this->h($packageId) . '" id="enrollForm" name="enrollForm">';
+        if (empty($_SESSION['crmevent_enroll_token'])) {
+            $_SESSION['crmevent_enroll_token'] = bin2hex(random_bytes(32));
+        }
+        echo '<form method="post" action="index.php?module=ev_PackageSubscriptions&amp;action=Enroll&amp;package_id=' . $this->h($packageId) . '" id="enrollForm" name="enrollForm">';
+        echo '<input type="hidden" name="enroll_token" value="' . $this->h($_SESSION['crmevent_enroll_token']) . '">';
         echo '<input type="hidden" name="do" value="enroll"><input type="hidden" name="package_id" value="' . $this->h($packageId) . '">';
         if ($subscriptionId !== '') {
             echo '<input type="hidden" name="record" value="' . $this->h($subscriptionId) . '">';
@@ -555,6 +672,25 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
             if ($event['general_admission']) {
                 echo '<div>General Admission quantity: <input type="number" min="0" style="width:80px" name="ga[' . $this->h($eventId) . ']" value="' . $this->h($post['ga'][$eventId] ?? '0') . '"> ';
                 echo '<span style="color:#64748b;">(no seating chart)</span></div>';
+                if ($event['timed']) {
+                    $selectedSlot = (string) ($post['timeslot'][$eventId] ?? '');
+                    $foundSlot = false;
+                    echo '<label>Timeslot <select name="timeslot[' . $this->h($eventId) . ']"><option value="">-- Select a timeslot --</option>';
+                    foreach ($event['timeslots'] as $slot) {
+                        $start = (string) ($slot['start'] ?? '');
+                        $selected = $start === $selectedSlot;
+                        $foundSlot = $foundSlot || $selected;
+                        $remaining = max(0, (int) ($slot['remaining'] ?? 0));
+                        echo '<option value="' . $this->h($start) . '"' . ($selected ? ' selected' : '')
+                            . (!$selected && !$remaining ? ' disabled' : '') . '>'
+                            . $this->h($slot['label'] ?? $start) . ' (' . $remaining . ' remaining)</option>';
+                    }
+                    if ($selectedSlot !== '' && !$foundSlot) {
+                        echo '<option value="' . $this->h($selectedSlot) . '" selected>'
+                            . $this->h($selectedSlot) . ' UTC (previous selection)</option>';
+                    }
+                    echo '</select></label>';
+                }
             } else {
                 $chosen = array_map('strval', (array) ($post['seats'][$eventId] ?? array()));
                 echo '<p><button type="button" class="button" onclick="openPackageSeatMap(\'' . $this->h($eventId) . '\',\'' . $this->h($event['name']) . '\')">Select Seats from Map</button></p>';

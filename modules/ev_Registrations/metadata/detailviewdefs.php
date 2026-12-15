@@ -21,6 +21,7 @@ $viewdefs['ev_Registrations']['DetailView'] = [
         'default' => [
             ['name', 'registration_status'],
             ['package_subscription_name', 'event_name'],
+            ['timeslot_start'],
             ['ticket_type_name', 'assigned_seats_summary'],
             ['quantity', 'amount_paid'],
             ['checkout_fee', 'checkout_total'],

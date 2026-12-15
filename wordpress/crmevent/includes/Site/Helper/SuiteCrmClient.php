@@ -73,12 +73,18 @@ class SuiteCrmClient
 
         if ($response->code !== 200) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when rendered.
-            throw new \RuntimeException('SuiteCRM API HTTP error ' . $response->code);
+            $error = json_decode((string) $response->body, true);
+            $detail = is_array($error) ? ($error['description'] ?? $error['error'] ?? '') : '';
+            throw new \RuntimeException('SuiteCRM API HTTP error ' . $response->code . (is_string($detail) && $detail !== '' ? ': ' . $detail : ''));
         }
 
         $decoded = json_decode((string) $response->body, true);
         if (!is_array($decoded)) {
             throw new \RuntimeException('Invalid JSON response from SuiteCRM.');
+        }
+
+        if (!empty($decoded['error']) && is_string($decoded['error']) && empty($decoded['id'])) {
+            throw new \RuntimeException($decoded['error']);
         }
 
         if (isset($decoded['name'], $decoded['number']) && !isset($decoded['id']) && !isset($decoded['entry_list'])) {
@@ -237,7 +243,7 @@ class SuiteCrmClient
         $rows = $this->getEntryList('ev_Registrations', "ev_registrations.id = '{$id}'", array(
             'id', 'name', 'event_id', 'contact_id', 'purchased_by_contact_id', 'package_subscription_id', 'ticket_type_id', 'registration_status',
             'quantity', 'amount_paid', 'checkout_total', 'donation_amount', 'transaction_id', 'checkin_token',
-            'checked_in_at', 'selected_seat_ids', 'selected_ticket_type_map',
+            'checked_in_at', 'timeslot_start', 'selected_seat_ids', 'selected_ticket_type_map',
             'selected_ticket_price_map', 'assigned_seats_summary', 'ticket_action_data',
             'ticket_action_history', 'payment_gateway',
         ));
@@ -270,7 +276,7 @@ class SuiteCrmClient
         $registrationFields = array(
             'id', 'name', 'event_id', 'contact_id', 'purchased_by_contact_id', 'package_subscription_id', 'ticket_type_id', 'registration_status',
             'quantity', 'amount_paid', 'donation_amount', 'transaction_id', 'checkin_token',
-            'checked_in_at', 'selected_seat_ids', 'selected_ticket_type_map',
+            'checked_in_at', 'timeslot_start', 'selected_seat_ids', 'selected_ticket_type_map',
             'selected_ticket_price_map', 'assigned_seats_summary', 'ticket_action_history',
         );
         $contactIdList = "'" . implode("','", $contactIds) . "'";
@@ -333,7 +339,7 @@ class SuiteCrmClient
 
         foreach ($registrations as &$registration) {
             $registration['event'] = $eventsById[(string) ($registration['event_id'] ?? '')] ?? array();
-            $seatList = $this->decodeJsonArray((string) ($registration['selected_seat_ids'] ?? '[]'));
+            $seatList = $this->getRegistrationSeatIds($registration);
             $typeMap = $this->decodeJsonArray((string) ($registration['selected_ticket_type_map'] ?? '{}'));
             $priceMap = $this->decodeJsonArray((string) ($registration['selected_ticket_price_map'] ?? '{}'));
             $registration['tickets'] = array();
@@ -356,7 +362,7 @@ class SuiteCrmClient
             if (is_array($seatList)) {
                 foreach ($seatList as $seatId) {
                     $seatId = (string) $seatId;
-                    $seat = $seatsById[$seatId] ?? array('id' => $seatId, 'name' => $seatId);
+                    $seat = $seatsById[$seatId] ?? array('id' => $seatId, 'name' => strpos($seatId, 'GA-') === 0 ? 'General Admission' : $seatId);
                     $ticketTypeId = (string) ($typeMap[$seatId] ?? '');
                     if ($ticketTypeId === '' && !empty($registration['ticket_type_id'])) {
                         $ticketTypeId = (string) $registration['ticket_type_id'];
@@ -463,7 +469,7 @@ class SuiteCrmClient
             'offset'                    => 0,
             'select_fields'             => array(
                 'id', 'name', 'date_start', 'date_end', 'description',
-                'venue_id_c', 'capacity_c', 'seats_remaining_c', 'is_public_c',
+                'venue_id_c', 'capacity_c', 'seats_remaining_c', 'is_public_c', 'timeslot_enabled_c',
             ),
             'link_name_to_fields_array' => array(),
             'max_results'               => 200,
@@ -561,6 +567,7 @@ class SuiteCrmClient
             $eventRow['venue_name'] = (string) ($map['venue_name'] ?? '');
             $eventRow['layout'] = $map['layout'] ?? array();
             $eventRow['seats'] = $map['seats'] ?? array();
+            $eventRow['timeslots'] = $map['timeslots'] ?? array();
             $eventRow['ticket_types'] = $map['ticket_types'] ?? array();
             $eventRow['fee_settings'] = $map['package_fee_settings'] ?? $map['fee_settings'] ?? array();
             $eventRow['program_id'] = (string) ($eventRow['event']['program_id_c'] ?? '');
@@ -882,6 +889,7 @@ class SuiteCrmClient
                     'event_id' => $eventId,
                     'general_admission' => !empty($availableEvents[$eventId]['general_admission']),
                     'ga_quantity' => $gaQuantities[$eventId] ?? 0,
+                    'timeslot_start' => $payload['timeslots_by_event'][$eventId] ?? '',
                     'seat_ids' => $selectedSeatsByEvent[$eventId] ?? array(),
                     'ticket_type_ids_by_seat_type' => $ticketTypesByEvent[$eventId] ?? array(),
                     'first_name' => $firstName,
@@ -926,7 +934,7 @@ class SuiteCrmClient
                 // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when rendered.
                 throw new \RuntimeException(
                     // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when rendered.
-                    'Package registration failed and cleanup was incomplete: ' . implode('; ', $cleanupErrors),
+                    'Package registration failed: ' . $e->getMessage() . '. Cleanup was incomplete: ' . implode('; ', $cleanupErrors),
                     // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when rendered.
                     0,
                     // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when rendered.
@@ -964,7 +972,7 @@ class SuiteCrmClient
                     // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when rendered.
                     throw new \RuntimeException(
                         // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when rendered.
-                        'Package confirmation failed and cleanup was incomplete: ' . implode('; ', $cleanupErrors),
+                        'Package confirmation failed: ' . $e->getMessage() . '. Cleanup was incomplete: ' . implode('; ', $cleanupErrors),
                         // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when rendered.
                         0,
                         // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when rendered.
@@ -1069,7 +1077,7 @@ class SuiteCrmClient
         $registrations = $this->getEntryList(
             'ev_Registrations',
             "ev_registrations.package_subscription_id = '{$id}'",
-            array('id', 'name', 'event_id', 'selected_ticket_price_map')
+            array('id', 'name', 'event_id', 'timeslot_start', 'assigned_seats_summary', 'selected_ticket_price_map')
         );
         if (empty($registrations)) {
             throw new \RuntimeException('The package has no event registrations to pay for.');
@@ -1080,9 +1088,19 @@ class SuiteCrmClient
             "ev_packages.id = '" . preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($subscriptions[0]['package_id'] ?? '')) . "'",
             array('id', 'name')
         );
+        $eventIds = array_values(array_unique(array_filter(array_column($registrations, 'event_id'))));
+        $eventRows = empty($eventIds) ? array() : $this->getEntryList('FP_events', $this->idsQuery($eventIds, 'fp_events'), array('id', 'name'));
+        $eventNames = array_column($eventRows, 'name', 'id');
+        $confirmationRegistrations = array();
         $registrationIds = array();
         $totalAmount = 0.0;
         foreach ($registrations as $registration) {
+            $confirmationRegistrations[] = array(
+                'event_id' => (string) ($registration['event_id'] ?? ''),
+                'event_name' => (string) ($eventNames[(string) ($registration['event_id'] ?? '')] ?? 'Event'),
+                'timeslot_start' => (string) ($registration['timeslot_start'] ?? ''),
+                'seats' => array((string) ($registration['assigned_seats_summary'] ?? '')),
+            );
             $registrationIds[] = (string) $registration['id'];
             $priceMap = $this->decodeJsonArray((string) ($registration['selected_ticket_price_map'] ?? '{}'));
             $totalAmount += array_sum(array_map('floatval', $priceMap));
@@ -1093,6 +1111,7 @@ class SuiteCrmClient
             'subscription' => $subscriptions[0],
             'package_name' => (string) ($packages[0]['name'] ?? 'Event package'),
             'registration_ids' => $registrationIds,
+            'registrations' => $confirmationRegistrations,
             'total_amount' => isset($subscriptions[0]['checkout_total']) && $subscriptions[0]['checkout_total'] !== ''
                 ? (float) $subscriptions[0]['checkout_total'] : round($totalAmount, 2),
         );
@@ -1205,6 +1224,23 @@ class SuiteCrmClient
     /**
      * Validates seats and creates a Pending (or Confirmed if free/offline) ev_Registrations record.
      */
+    private function validateTimeslot(array $mapData, string $start): string
+    {
+        if (empty($mapData['event']['timeslot_enabled_c'])) {
+            return '';
+        }
+        foreach (($mapData['timeslots'] ?? array()) as $slot) {
+            if (is_array($slot) && (string) ($slot['start'] ?? '') === $start && $start !== '') {
+                $startTime = strtotime($start . ' UTC');
+                if ($startTime === false || $startTime <= time()) {
+                    throw new \RuntimeException('That time slot has already started. Select an upcoming time slot.');
+                }
+                return $start;
+            }
+        }
+        throw new \RuntimeException('Select an available time slot for this event.');
+    }
+
     public function createPendingRegistration(array $payload): array
     {
         $eventId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($payload['event_id'] ?? ''));
@@ -1214,19 +1250,23 @@ class SuiteCrmClient
             ? $payload['ticket_type_ids_by_seat_type']
             : array();
 
-        $isGeneralAdmission = !empty($payload['general_admission']);
         $gaQuantity = max(0, (int) ($payload['ga_quantity'] ?? 0));
-        if ($eventId === '' || (!$isGeneralAdmission && empty($seatIds)) || ($isGeneralAdmission && $gaQuantity < 1)) {
+        if ($eventId === '') {
             throw new \RuntimeException('Please select at least one seat.');
         }
 
         $mapData = $this->getEventSeatMap($eventId);
+        $isGeneralAdmission = trim((string) ($mapData['event']['venue_id_c'] ?? '')) === '' || empty($mapData['seats']);
+        if ((!$isGeneralAdmission && empty($seatIds)) || ($isGeneralAdmission && $gaQuantity < 1)) {
+            throw new \RuntimeException('Please select at least one ticket.');
+        }
+        $timeslotStart = $this->validateTimeslot($mapData, (string) ($payload['timeslot_start'] ?? ''));
         $isPackageSale = trim((string) ($payload['package_subscription_id'] ?? '')) !== '';
         $mapData = $this->filterMapTicketTypes($mapData, array($isPackageSale ? 'package' : 'single'));
         if ($isGeneralAdmission) {
             $eventInfo = $mapData['event'] ?? array();
             $capacity = (int) ($eventInfo['capacity_c'] ?? 0);
-            if ($capacity > 0 && $gaQuantity > (int) ($eventInfo['seats_remaining_c'] ?? 0)) {
+            if (empty($eventInfo['timeslot_enabled_c']) && $capacity > 0 && $gaQuantity > (int) ($eventInfo['seats_remaining_c'] ?? 0)) {
                 // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped when rendered.
                 throw new \RuntimeException('Not enough general admission tickets remain for ' . (string) ($eventInfo['name'] ?? 'this event') . '.');
             }
@@ -1331,6 +1371,7 @@ class SuiteCrmClient
         $registrationFields = array(
             array('name' => 'name', 'value' => $regName),
             array('name' => 'event_id', 'value' => $eventId),
+            array('name' => 'timeslot_start', 'value' => $timeslotStart),
             array('name' => 'contact_id', 'value' => $contactId),
             array('name' => 'ticket_type_id', 'value' => $registrationTicketTypeId),
             array('name' => 'quantity', 'value' => $quantity),
@@ -1369,6 +1410,7 @@ class SuiteCrmClient
             'registration_id' => (string) $res['id'],
             'event_id'        => $eventId,
             'event_name'      => $eventName,
+            'timeslot_start'  => $timeslotStart,
             'seats'           => $selectedLabels,
             'quantity'        => $quantity,
             'total_amount'    => $totalAmount,
@@ -1405,6 +1447,13 @@ class SuiteCrmClient
     private function getRegistrationSeatIds(array $registration): array
     {
         $seatIds = $this->decodeJsonArray((string) ($registration['selected_seat_ids'] ?? '[]'));
+        if (empty($seatIds) && (int) ($registration['quantity'] ?? 0) > 0) {
+            $typeMap = $this->decodeJsonArray((string) ($registration['selected_ticket_type_map'] ?? '{}'));
+            $seatIds = array_values(array_filter(array_map('strval', array_keys($typeMap)), static function (string $id): bool { return (bool) preg_match('/^GA-[1-9][0-9]*$/', $id); }));
+            if (empty($seatIds)) {
+                for ($i = 1; $i <= (int) $registration['quantity']; $i++) { $seatIds[] = 'GA-' . $i; }
+            }
+        }
         return array_values(array_map('strval', $seatIds));
     }
 
@@ -1440,7 +1489,7 @@ class SuiteCrmClient
         $registration = $this->getOwnedRegistration($registrationId, $email);
         $ticket = $this->validateActionableTicket($registration, $seatId);
         $event = $this->getEvent((string) ($registration['event_id'] ?? ''));
-        $this->ensureFutureEventIsUpcoming($event);
+        $this->ensureFutureEventIsUpcoming(array('date_start' => !empty($registration['timeslot_start']) ? $registration['timeslot_start'] . ' UTC' : ($event['date_start'] ?? '')));
 
         $seatRows = $this->getEntryList(
             'ev_EventSeats',
@@ -1451,9 +1500,10 @@ class SuiteCrmClient
         return array(
             'registration_id' => (string) $registration['id'],
             'event_name' => (string) ($event['name'] ?? ''),
-            'event_date' => (string) ($event['date_start'] ?? ''),
+            'event_date' => (string) (($registration['timeslot_start'] ?? '') ?: ($event['date_start'] ?? '')),
+            'timeslot_start' => (string) ($registration['timeslot_start'] ?? ''),
             'seat_id' => $ticket['seat_id'],
-            'seat_name' => (string) ($seatRows[0]['name'] ?? $ticket['seat_id']),
+            'seat_name' => (string) ($seatRows[0]['name'] ?? (strpos($ticket['seat_id'], 'GA-') === 0 ? 'General Admission' : $ticket['seat_id'])),
             'price' => $ticket['price'],
             'ticket_channels' => $this->getTicketChannels($registration, $ticket['seat_id']),
         );
@@ -1464,7 +1514,7 @@ class SuiteCrmClient
         $registration = $this->getOwnedRegistration($registrationId, $email);
         $ticket = $this->validateActionableTicket($registration, $seatId);
         $event = $this->getEvent((string) ($registration['event_id'] ?? ''));
-        $this->ensureFutureEventIsUpcoming($event);
+        $this->ensureFutureEventIsUpcoming(array('date_start' => !empty($registration['timeslot_start']) ? $registration['timeslot_start'] . ' UTC' : ($event['date_start'] ?? '')));
 
         $this->removeTicketFromRegistration(
             $registration,
@@ -1548,6 +1598,7 @@ class SuiteCrmClient
         bool $donatePaidAmount
     ): void {
         $seatId = (string) $ticket['seat_id'];
+        $isGa = empty($this->decodeJsonArray((string) ($registration['selected_seat_ids'] ?? '[]')));
         $remainingSeatIds = array_values(array_filter(
             $ticket['seat_ids'],
             static function (string $id) use ($seatId): bool {
@@ -1556,6 +1607,9 @@ class SuiteCrmClient
         ));
 
         $typeMap = $ticket['ticket_type_map'];
+        if ($isGa && empty($typeMap) && !empty($registration['ticket_type_id'])) {
+            foreach ($ticket['seat_ids'] as $gaId) { $typeMap[$gaId] = (string) $registration['ticket_type_id']; }
+        }
         unset($typeMap[$seatId]);
         $priceMap = $this->decodeJsonArray((string) ($registration['selected_ticket_price_map'] ?? '{}'));
         unset($priceMap[$seatId]);
@@ -1565,7 +1619,7 @@ class SuiteCrmClient
             $remainingTypeIds[] = (string) $registration['ticket_type_id'];
         }
         $newTicketTypeId = count($remainingTypeIds) === 1 ? $remainingTypeIds[0] : '';
-        $seatRows = empty($remainingSeatIds) ? array() : $this->getEntryList(
+        $seatRows = ($isGa || empty($remainingSeatIds)) ? array() : $this->getEntryList(
             'ev_EventSeats',
             $this->idsQuery($remainingSeatIds, 'ev_event_seats'),
             array('id', 'name')
@@ -1596,10 +1650,10 @@ class SuiteCrmClient
             'module_name' => 'ev_Registrations',
             'name_value_list' => array(
                 array('name' => 'id', 'value' => (string) $registration['id']),
-                array('name' => 'selected_seat_ids', 'value' => json_encode($remainingSeatIds)),
+                array('name' => 'selected_seat_ids', 'value' => json_encode($isGa ? array() : $remainingSeatIds)),
                 array('name' => 'selected_ticket_type_map', 'value' => json_encode($typeMap)),
                 array('name' => 'selected_ticket_price_map', 'value' => json_encode($priceMap)),
-                array('name' => 'assigned_seats_summary', 'value' => implode(', ', $seatNames)),
+                array('name' => 'assigned_seats_summary', 'value' => $isGa ? 'General Admission x ' . count($remainingSeatIds) : implode(', ', $seatNames)),
                 array('name' => 'quantity', 'value' => count($remainingSeatIds)),
                 array('name' => 'ticket_type_id', 'value' => $newTicketTypeId),
                 array('name' => 'amount_paid', 'value' => $newAmountPaid),
@@ -1612,6 +1666,7 @@ class SuiteCrmClient
 
     private function getSeatName(string $seatId): string
     {
+        if (preg_match('/^GA-[1-9][0-9]*$/', $seatId)) { return 'General Admission'; }
         $rows = $this->getEntryList(
             'ev_EventSeats',
             "ev_event_seats.id = '" . preg_replace('/[^a-zA-Z0-9\-]/', '', $seatId) . "'",
@@ -1627,12 +1682,13 @@ class SuiteCrmClient
         string $targetEventId,
         string $targetSeatId,
         string $targetTicketTypeId,
-        string $email
+        string $email,
+        string $targetTimeslotStart = ''
     ): array {
         $source = $this->getOwnedRegistration($registrationId, $email);
         $sourceTicket = $this->validateActionableTicket($source, $seatId);
         $sourceEvent = $this->getEvent((string) ($source['event_id'] ?? ''));
-        $this->ensureFutureEventIsUpcoming($sourceEvent);
+        $this->ensureFutureEventIsUpcoming(array('date_start' => !empty($source['timeslot_start']) ? $source['timeslot_start'] . ' UTC' : ($sourceEvent['date_start'] ?? '')));
 
         $targetEventId = preg_replace('/[^a-zA-Z0-9\-]/', '', $targetEventId);
         $targetSeatId = preg_replace('/[^a-zA-Z0-9\-]/', '', $targetSeatId);
@@ -1640,15 +1696,17 @@ class SuiteCrmClient
         if ($targetEventId === '' || $targetSeatId === '' || $targetTicketTypeId === '') {
             throw new \RuntimeException('Select a future event, an available seat, and its ticket type.');
         }
-        if ($targetEventId === (string) ($source['event_id'] ?? '')) {
-            throw new \RuntimeException('Choose a different event for the exchange.');
-        }
-
-        $mapData = $this->filterMapTicketTypes(
+                $mapData = $this->filterMapTicketTypes(
             $this->getEventSeatMap($targetEventId),
             $this->getTicketChannels($source, (string) $sourceTicket['seat_id'])
         );
-        $this->ensureFutureEventIsUpcoming($mapData['event'] ?? array());
+        $targetTimeslotStart = $this->validateTimeslot($mapData, $targetTimeslotStart);
+        if ($targetEventId === (string) ($source['event_id'] ?? '') && ($targetTimeslotStart === '' || $targetTimeslotStart === (string) ($source['timeslot_start'] ?? ''))) {
+            throw new \RuntimeException('Choose a different event or time slot for the exchange.');
+        }
+        $this->ensureFutureEventIsUpcoming(array('date_start' => $targetTimeslotStart !== '' ? $targetTimeslotStart . ' UTC' : ($mapData['event']['date_start'] ?? '')));
+        $targetIsGa = trim((string) ($mapData['event']['venue_id_c'] ?? '')) === '' || empty($mapData['seats']);
+        if ($targetIsGa) { $targetSeatId = 'GA-1'; $mapData['seats'] = array(array('id' => 'GA-1', 'name' => 'General Admission', 'seat_status' => 'Available', 'seat_type' => 'Standard')); }
         $targetSeats = array();
         foreach (($mapData['seats'] ?? array()) as $targetSeat) {
             $targetSeats[(string) ($targetSeat['id'] ?? '')] = $targetSeat;
@@ -1700,6 +1758,7 @@ class SuiteCrmClient
         $replacementFields = array(
             array('name' => 'name', 'value' => $eventName . ' - Ticket exchange'),
             array('name' => 'event_id', 'value' => $targetEventId),
+            array('name' => 'timeslot_start', 'value' => $targetTimeslotStart),
             array('name' => 'contact_id', 'value' => $contactId),
             array('name' => 'purchased_by_contact_id', 'value' => (string) ($source['purchased_by_contact_id'] ?? '')),
             array('name' => 'ticket_type_id', 'value' => $targetTicketTypeId),
@@ -1708,7 +1767,7 @@ class SuiteCrmClient
             array('name' => 'payment_method', 'value' => 'Credit Card'),
             array('name' => 'donation_amount', 'value' => 0),
             array('name' => 'registration_status', 'value' => $chargeAmount > 0 ? 'Pending' : 'Confirmed'),
-            array('name' => 'selected_seat_ids', 'value' => json_encode(array($targetSeatId))),
+            array('name' => 'selected_seat_ids', 'value' => json_encode($targetIsGa ? array() : array($targetSeatId))),
             array('name' => 'selected_ticket_type_map', 'value' => json_encode(array($targetSeatId => $targetTicketTypeId))),
             array('name' => 'selected_ticket_price_map', 'value' => json_encode(array($targetSeatId => $newPrice))),
             array('name' => 'assigned_seats_summary', 'value' => (string) ($seat['name'] ?? '')),
@@ -1782,12 +1841,14 @@ class SuiteCrmClient
             $ticket = null;
             if (!$sourceTicketAlreadyMoved) {
                 $ticket = $this->validateActionableTicket($source, $sourceSeatId);
-                $this->ensureFutureEventIsUpcoming($this->getEvent((string) ($source['event_id'] ?? '')));
+                $sourceEvent = $this->getEvent((string) ($source['event_id'] ?? ''));
+                $this->ensureFutureEventIsUpcoming(array('date_start' => !empty($source['timeslot_start']) ? $source['timeslot_start'] . ' UTC' : ($sourceEvent['date_start'] ?? '')));
                 if (round((float) $ticket['price'], 2) !== round((float) ($actionData['source_price'] ?? -1), 2)) {
                     throw new \RuntimeException('The source ticket price changed during checkout. Please contact the event organizer.');
                 }
             }
-            $this->ensureFutureEventIsUpcoming($this->getEvent((string) ($replacement['event_id'] ?? '')));
+            $replacementEvent = $this->getEvent((string) ($replacement['event_id'] ?? ''));
+            $this->ensureFutureEventIsUpcoming(array('date_start' => !empty($replacement['timeslot_start']) ? $replacement['timeslot_start'] . ' UTC' : ($replacementEvent['date_start'] ?? '')));
 
             if ($replacementStatus === 'Pending') {
                 $this->finalizeRegistrationPayment(

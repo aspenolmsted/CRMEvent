@@ -8,7 +8,13 @@ class ev_RegistrationTicketRenderer
 {
     public static function makeTicketId($registrationId, $seatId, $ticketNumber)
     {
-        $source = (string) $registrationId . ':' . (string) ($seatId !== '' ? $seatId : 'ga-' . $ticketNumber);
+        $identity = (string) $seatId;
+        if ($identity === '') {
+            $identity = 'ga-' . $ticketNumber;
+        } elseif (preg_match('/^GA-([1-9][0-9]*)$/D', $identity, $match)) {
+            $identity = 'ga-' . $match[1];
+        }
+        $source = (string) $registrationId . ':' . $identity;
 
         return 'EV-' . strtoupper(substr(hash('sha1', $source), 0, 18));
     }
@@ -90,11 +96,45 @@ class ev_RegistrationTicketRenderer
             $seats[] = $row;
         }
 
-        return self::normalizeTickets($seats, max(1, (int) ($registration->quantity ?? 1)));
+        return !empty($seats) ? array_values($seats) : self::generalAdmissionTickets($registration);
+    }
+
+    public static function generalAdmissionTickets($registration)
+    {
+        $quantity = max(1, (int) ($registration->quantity ?? 1));
+        $raw = html_entity_decode((string) ($registration->selected_ticket_type_map ?? ''), ENT_QUOTES, 'UTF-8');
+        $map = $raw === '' ? array() : json_decode($raw, true);
+        if (!is_array($map)) {
+            throw new UnexpectedValueException('Stored general admission ticket data is invalid.');
+        }
+        $ids = array();
+        foreach (array_keys($map) as $id) {
+            if (preg_match('/^GA-[1-9][0-9]*$/D', (string) $id)) {
+                $ids[] = (string) $id;
+            }
+        }
+        if (empty($ids)) {
+            for ($index = 1; $index <= $quantity; $index++) {
+                $ids[] = 'GA-' . $index;
+            }
+        } elseif (count($ids) !== $quantity) {
+            throw new UnexpectedValueException('Stored general admission ticket quantity does not match the ticket data.');
+        }
+        $tickets = array();
+        foreach ($ids as $index => $id) {
+            $tickets[] = array(
+                'id' => $id,
+                'name' => 'General Admission ' . ($index + 1) . ' of ' . $quantity,
+                'ticket_type_name' => '',
+            );
+        }
+        return $tickets;
     }
 
     public static function populateRegistration($registration)
     {
+        require_once 'modules/ev_Registrations/CRMEventTimeslots.php';
+        $registration->timeslot_display = CRMEventTimeslots::display((string) ($registration->timeslot_start ?? ''));
         if (!empty($registration->ticket_pages_html)) {
             return;
         }
@@ -127,9 +167,14 @@ class ev_RegistrationTicketRenderer
 
         $tickets = !empty($seats)
             ? $seats
-            : self::normalizeTickets(array(), max(1, (int) ($registration->quantity ?? 1)));
+            : self::generalAdmissionTickets($registration);
         $eventName = (string) ($event->name ?? $registration->event_name ?? '');
         $eventDate = (string) ($event->date_start ?? '');
+        require_once 'modules/ev_Registrations/CRMEventTimeslots.php';
+        $timeslotStart = CRMEventTimeslots::display((string) ($registration->timeslot_start ?? ''));
+        $timeslotLine = $timeslotStart !== ''
+            ? '<p style="margin: 6px 0;"><strong>Timeslot:</strong> ' . self::escape($timeslotStart) . '</p>'
+            : '';
         $contactName = trim(
             (string) ($contact->first_name ?? '') . ' ' . (string) ($contact->last_name ?? $registration->contact_name ?? '')
         );
@@ -154,6 +199,7 @@ class ev_RegistrationTicketRenderer
 <h1 style="font-size: 25pt; margin: 8px 0 18px;">' . self::escape($eventName) . '</h1>
 <p style="font-size: 12pt; margin: 6px 0;"><strong>Attendee:</strong> ' . self::escape($contactName) . '</p>
 <p style="margin: 6px 0;"><strong>Date:</strong> ' . self::escape($eventDate) . '</p>
+' . $timeslotLine . '
 <p style="margin: 6px 0;"><strong>Ticket type:</strong> ' . self::escape($ticketTypeName) . '</p>
 <p style="margin: 6px 0;"><strong>Seat:</strong> ' . self::escape($seatName) . '</p>
 <p style="margin: 6px 0;"><strong>Status:</strong> ' . self::escape($status) . '</p>
@@ -173,24 +219,6 @@ class ev_RegistrationTicketRenderer
         }
 
         return implode('', $pages);
-    }
-
-    private static function normalizeTickets(array $seats, $quantity)
-    {
-        if (!empty($seats)) {
-            return array_values($seats);
-        }
-
-        $tickets = array();
-        for ($index = 1; $index <= $quantity; $index++) {
-            $tickets[] = array(
-                'id' => '',
-                'name' => 'General Admission ' . $index . ' of ' . $quantity,
-                'ticket_type_name' => '',
-            );
-        }
-
-        return $tickets;
     }
 
     private static function escape($value)

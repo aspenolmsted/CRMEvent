@@ -66,6 +66,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     var selectedIds = new Set();
+    var gaInput = document.getElementById('crmevent-ga-quantity');
+    var slotInput = document.getElementById('crmevent-timeslot');
     var currentTotal = 0;
     var seatById = new Map();
     seats.forEach(function(s) {
@@ -569,7 +571,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (hiddenIdsEl) hiddenIdsEl.value = JSON.stringify(idsArr);
         if (hiddenTicketTypesEl) hiddenTicketTypesEl.value = JSON.stringify(ticketTypeIds);
         if (totalEl) totalEl.textContent = '$' + currentTotal.toFixed(2);
-        if (submitBtn) submitBtn.disabled = (idsArr.length === 0 || !allSeatsPriced);
+        if (submitBtn) submitBtn.disabled = (idsArr.length === 0 || !allSeatsPriced || (slotInput && !slotInput.value));
 
         if (paymentSectionEl) {
             paymentSectionEl.style.display = (paymentGateway === 'stripe' && currentTotal > 0) ? 'block' : 'none';
@@ -608,12 +610,27 @@ document.addEventListener('DOMContentLoaded', function() {
                     });
 
                     li.appendChild(labelSpan);
-                    li.appendChild(rmBtn);
+                    if (!gaInput) li.appendChild(rmBtn);
                     listEl.appendChild(li);
                 });
             }
         }
     }
+
+    function updateGaQuantity() {
+        if (!gaInput) return;
+        var qty = Math.min(10000, Math.max(0, parseInt(gaInput.value, 10) || 0));
+        selectedIds.clear();
+        for (var i = 1; i <= qty; i++) {
+            var id = 'GA-' + i;
+            seatById.set(id, {id: id, name: 'General Admission', seat_type: 'Standard'});
+            selectedIds.add(id);
+        }
+        updateCartUI();
+    }
+    if (gaInput) gaInput.addEventListener('input', updateGaQuantity);
+    if (slotInput) slotInput.addEventListener('change', updateCartUI);
+    updateGaQuantity();
 
     if (backToOverviewBtn) {
         backToOverviewBtn.addEventListener('click', function() {

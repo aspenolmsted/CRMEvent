@@ -30,10 +30,12 @@ use Alliance\CrmEvent\Compat\Text;
                     <p style="color: #475569; font-size: 14px; margin: 6px 0;">
                         <strong><?php echo esc_html(Text::_('COM_CRMEVENT_STARTS')); ?></strong> <?php echo esc_html($crmeventEvent['date_start']); ?>
                     </p>
+                    <?php if (empty($crmeventEvent['timeslot_enabled_c'])) : ?>
                     <p style="color: #475569; font-size: 14px; margin: 6px 0;">
                         <strong><?php echo esc_html(Text::_('COM_CRMEVENT_SEATS_AVAILABLE')); ?></strong>
                         <?php echo (int) ($crmeventEvent['seats_remaining_c'] ?? 0); ?> / <?php echo (int) ($crmeventEvent['capacity_c'] ?? 0); ?>
                     </p>
+                    <?php endif; ?>
                     <?php if (!empty($crmeventEvent['description'])) : ?>
                         <p style="font-size: 14px; color: #334155;">
                             <?php echo nl2br(esc_html($crmeventEvent['description'])); ?>

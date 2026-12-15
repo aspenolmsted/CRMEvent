@@ -67,6 +67,7 @@ try {
             r.event_id,
             r.registration_status,
             r.quantity,
+            r.selected_ticket_type_map,
             r.checked_in_at,
             r.scanned_ticket_data,
             e.name AS event_name
