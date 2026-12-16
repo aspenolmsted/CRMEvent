@@ -97,6 +97,10 @@ Package checkout creates an `ev_PackageSubscriptions` record and one standard `e
 
 Staff can find subscriptions under **Package Subscriptions** in SuiteCRM navigation. If it is hidden on an existing installation, enable the module in the administrator's **Display Modules and Subpanels** settings and ensure staff have the appropriate module access.
 
+To renew a season, open the destination package and select **Roll Over Subscriptions**. Choose an event from the previous package as the seating source; confirmed subscriptions are copied as pending and matching seats are held. Review any skipped or failed subscriptions. Once renewals are complete, **Release Unrenewed Packages** cancels the remaining pending rollovers and frees their seats. Confirmed subscriptions are not released. These actions require appropriate edit permissions.
+
+After installing this update, run **Quick Repair and Rebuild** and apply its database changes for the rollover tracking field. In SuiteCRM 8, also run `php bin/console cache:clear` from the SuiteCRM root to register the actions. They are on the individual package detail view, not the package list.
+
 Registrations and package subscriptions have a **Payment Method** dropdown with the same choices and Credit Card default as CRMFund. Staff enrollment copies the selected method to the subscription and its event registrations. The default does not establish how payment was actually made; review existing records and select the correct method, especially for free or pending orders. CRMEvent maintains its own dropdown list so CRMFund is not required.
 
 Joomla and WordPress explicitly set **Payment Method** to **Credit Card** on new registrations, subscriptions, and exchange registrations, including free and offline orders; this value does not confirm that a card was charged.

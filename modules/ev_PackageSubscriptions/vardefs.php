@@ -130,6 +130,13 @@ $dictionary['ev_PackageSubscriptions'] = [
             'type' => 'text',
             'reportable' => false,
         ],
+        'rolled_over_from_id' => [
+            'name' => 'rolled_over_from_id',
+            'vname' => 'LBL_ROLLED_OVER_FROM',
+            'type' => 'id',
+            'reportable' => false,
+            'comments' => 'Subscription this one was rolled over from; set only by package rollover.',
+        ],
         'ev_registrations' => [
             'name' => 'ev_registrations',
             'type' => 'link',
@@ -177,6 +184,11 @@ $dictionary['ev_PackageSubscriptions'] = [
             'name' => 'idx_ev_package_sub_package',
             'type' => 'index',
             'fields' => ['package_id', 'deleted'],
+        ],
+        [
+            'name' => 'idx_ev_package_sub_rolled',
+            'type' => 'index',
+            'fields' => ['rolled_over_from_id'],
         ],
     ],
 ];
