@@ -137,6 +137,26 @@ $dictionary['ev_PackageSubscriptions'] = [
             'reportable' => false,
             'comments' => 'Subscription this one was rolled over from; set only by package rollover.',
         ],
+        'renewal_attempt_id' => [
+            'name' => 'renewal_attempt_id',
+            'vname' => 'LBL_RENEWAL_ATTEMPT_ID',
+            'type' => 'varchar',
+            'len' => 64,
+            'reportable' => false,
+        ],
+        'renewal_currency' => [
+            'name' => 'renewal_currency',
+            'vname' => 'LBL_RENEWAL_CURRENCY',
+            'type' => 'varchar',
+            'len' => 3,
+            'reportable' => false,
+        ],
+        'return_history' => [
+            'name' => 'return_history',
+            'vname' => 'LBL_RETURN_HISTORY',
+            'type' => 'text',
+            'reportable' => false,
+        ],
         'ev_registrations' => [
             'name' => 'ev_registrations',
             'type' => 'link',

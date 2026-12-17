@@ -17,6 +17,7 @@ class ev_Packages extends Basic
     public $status;
     public $minimum_programs;
     public $exclude_fees;
+    public $prorate_after_start;
     public $assigned_user_id;
     public $deleted;
 

@@ -60,6 +60,7 @@ class StaffCatalogDb
 {
     public $dates = array();
     public $bookings = array();
+    public $types = array();
 
     public function quote($value) { return addslashes($value); }
     public function query($sql)
@@ -72,8 +73,10 @@ class StaffCatalogDb
             preg_match("/event_id = '([^']+)'/", $sql, $match);
             return (object) array('rows' => $this->bookings[$match[1]] ?? array());
         }
-        if (strpos($sql, 'SELECT id FROM ev_event_seats') !== false
-            || strpos($sql, 'SELECT id FROM ev_ticket_types') !== false) {
+        if (strpos($sql, 'SELECT tt.id FROM ev_ticket_types') !== false) {
+            return (object) array('rows' => array_map(static function ($id) { return array('id' => $id); }, $this->types));
+        }
+        if (strpos($sql, 'SELECT id FROM ev_event_seats') !== false) {
             return (object) array('rows' => array());
         }
         throw new RuntimeException('Unexpected query: ' . $sql);
@@ -98,6 +101,7 @@ class ACLController
 class BeanFactory
 {
     public static $events = array();
+    public static $types = array();
     public static function getBean($module, $id = null)
     {
         if ($module === 'Administration') {
@@ -105,6 +109,9 @@ class BeanFactory
         }
         if ($module === 'FP_events') {
             return self::$events[$id] ?? null;
+        }
+        if ($module === 'ev_TicketTypes') {
+            return self::$types[$id] ?? null;
         }
         if ($module === 'Contacts' && $id === 'contact-1') {
             return new class {
@@ -165,6 +172,23 @@ $catalogEvents = $catalog->invoke(new ev_RegistrationsViewTimeslotregister(), $t
 if (array_keys($catalogEvents) !== array('today', 'spanning')) {
     throw new RuntimeException('The staff catalog must omit finished and full events.');
 }
+DBManagerFactory::$db->types = array('mapped', 'empty');
+foreach (array('mapped' => '{"Standard":12,"Premium":30}', 'empty' => '{}') as $id => $prices) {
+    BeanFactory::$types[$id] = new class($id, $prices) {
+        public $id;
+        public $name;
+        public $price = 99;
+        public $seat_type_prices;
+        public function __construct($id, $prices) { $this->id = $this->name = $id; $this->seat_type_prices = $prices; }
+        public function ACLAccess($action) { return true; }
+    };
+}
+$pricedCatalog = $catalog->invoke(new ev_RegistrationsViewTimeslotregister(), $today, $now);
+if (($pricedCatalog['today']['types']['mapped']['price'] ?? null) !== 12.0
+    || isset($pricedCatalog['today']['types']['empty'])) {
+    throw new RuntimeException('Timeslot catalog did not use the Standard seat price or reject an empty map.');
+}
+DBManagerFactory::$db->types = array();
 if (isset($catalogEvents['today']['slots'][$fullSlot])
     || isset($catalogEvents['today']['slots'][$toDb($today->setTime(11, 45))])
     || !isset($catalogEvents['today']['slots'][$toDb($today->setTime(12, 15))])

@@ -21,7 +21,7 @@ $manifest = array(
     'name' => 'CRMEvent',
     'published_date' => '2026-12-13 11:43:43',
     'type' => 'module',
-    'version' => '1.0.42',
+    'version' => '1.0.59',
     'remove_tables' => 'prompt',
 );
 
@@ -59,6 +59,12 @@ $installdefs = array(
             'class' => 'ev_TicketTypes',
             'path' => 'modules/ev_TicketTypes/ev_TicketTypes.php',
             'tab' => true,
+        ),
+        array(
+            'module' => 'ev_EventTicketTypes',
+            'class' => 'ev_EventTicketTypes',
+            'path' => 'modules/ev_EventTicketTypes/ev_EventTicketTypes.php',
+            'tab' => false,
         ),
         array(
             'module' => 'ev_Registrations',
@@ -101,6 +107,18 @@ $installdefs = array(
             'to' => 'custom/include/generic/SugarWidgets/SugarWidgetSubPanelTopCreateEventSeries.php',
         ),
         array(
+            'from' => '<basepath>/custom/include/generic/SugarWidgets/SugarWidgetSubPanelTopCreateProgramEvent.php',
+            'to' => 'custom/include/generic/SugarWidgets/SugarWidgetSubPanelTopCreateProgramEvent.php',
+        ),
+        array(
+            'from' => '<basepath>/custom/include/generic/SugarWidgets/SugarWidgetSubPanelTopAssignTicketEvents.php',
+            'to' => 'custom/include/generic/SugarWidgets/SugarWidgetSubPanelTopAssignTicketEvents.php',
+        ),
+        array(
+            'from' => '<basepath>/custom/include/generic/SugarWidgets/SugarWidgetSubPanelTopAssignPackageEvents.php',
+            'to' => 'custom/include/generic/SugarWidgets/SugarWidgetSubPanelTopAssignPackageEvents.php',
+        ),
+        array(
             'from' => '<basepath>/modules/ev_VenueSeats',
             'to' => 'modules/ev_VenueSeats',
         ),
@@ -111,6 +129,10 @@ $installdefs = array(
         array(
             'from' => '<basepath>/modules/ev_TicketTypes',
             'to' => 'modules/ev_TicketTypes',
+        ),
+        array(
+            'from' => '<basepath>/modules/ev_EventTicketTypes',
+            'to' => 'modules/ev_EventTicketTypes',
         ),
         array(
             'from' => '<basepath>/modules/ev_Registrations',
@@ -139,6 +161,10 @@ $installdefs = array(
         array(
             'from' => '<basepath>/custom/Extension/modules/FP_events',
             'to' => 'custom/Extension/modules/FP_events',
+        ),
+        array(
+            'from' => '<basepath>/custom/include/SugarFields/Fields/Crmeventtime',
+            'to' => 'custom/include/SugarFields/Fields/Crmeventtime',
         ),
         array(
             'from' => '<basepath>/custom/Extension/modules/Administration/Ext/Administration/crmevent_fees.php',

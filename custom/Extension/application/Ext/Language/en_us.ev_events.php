@@ -44,7 +44,10 @@ $app_list_strings['ev_package_status_dom'] = [
 
 $app_list_strings['ev_package_subscription_status_dom'] = [
     'Pending' => 'Pending Payment',
+    'RenewalProcessing' => 'Renewal Payment Processing',
+    'RenewalReleasing' => 'Renewal Release Processing',
     'Confirmed' => 'Confirmed',
+    'Returned' => 'Returned',
     'Cancelled' => 'Cancelled',
 ];
 

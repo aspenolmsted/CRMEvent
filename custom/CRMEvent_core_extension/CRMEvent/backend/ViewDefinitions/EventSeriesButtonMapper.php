@@ -25,6 +25,12 @@ class EventSeriesButtonMapper implements ViewDefinitionMapperInterface
             return;
         }
         foreach ($subpanels['fp_events']['top_buttons'] as &$button) {
+            if (($button['widget_class'] ?? '') === 'SubPanelTopCreateProgramEvent') {
+                $button['labelKey'] = 'LBL_CREATE_PROGRAM_EVENT';
+                $button['module'] = 'ev_Programs';
+                $button['moduleAction'] = 'CreateProgramEvent';
+                $button['extraParams']['crmevent_native'] = '1';
+            }
             if (($button['widget_class'] ?? '') === 'SubPanelTopCreateEventSeries') {
                 $button['labelKey'] = 'LBL_CREATE_EVENT_SERIES';
                 $button['module'] = 'ev_Programs';

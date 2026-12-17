@@ -46,6 +46,7 @@ $payload = array(
     'events' => $events,
     'fee_settings' => $package['fee_settings'] ?? array(),
     'minimum_programs' => max(0, (int) ($package['minimum_programs'] ?? 0)),
+    'program_rule' => !empty($package['program_rule']),
     'overlay_eligible' => !empty($package['overlay_eligible']),
     'subscriber_view' => !empty($this->isSubscriberView),
 );
@@ -77,6 +78,9 @@ unset($eventData);
         <h1 class="h3 mt-2"><?php echo htmlspecialchars((string) ($package['name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></h1>
         <?php if (!empty($package['description'])) : ?>
             <p class="text-muted"><?php echo nl2br(htmlspecialchars((string) $package['description'], ENT_QUOTES, 'UTF-8')); ?></p>
+        <?php endif; ?>
+        <?php if (!empty($package['prorated'])) : ?>
+            <div class="alert alert-info py-2"><?php echo Text::_('COM_CRMEVENT_PACKAGE_PRORATED'); ?></div>
         <?php endif; ?>
         <?php if (!empty($package['overlay_eligible'])) : ?>
             <div class="alert alert-info py-2"><?php echo Text::_('COM_CRMEVENT_PACKAGE_OVERLAY_INFO'); ?></div>
@@ -210,6 +214,7 @@ unset($eventData);
     <script src="https://js.stripe.com/v3/"></script>
 <?php endif; ?>
 <script type="application/json" id="crmevent-package-data"><?php echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?></script>
+<script src="<?php echo htmlspecialchars(Uri::root() . 'media/com_crmevent/js/package-overlay.js', ENT_QUOTES, 'UTF-8'); ?>"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     'use strict';
@@ -227,17 +232,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
     var activeIndex = 0;
     var minimumPrograms = Math.max(0, parseInt(payload.minimum_programs, 10) || 0);
+    var programRule = !!payload.program_rule || minimumPrograms > 0;
     var activeArea = null;
     var overlayMode = !!payload.overlay_eligible;
     var selectedByEvent = {};
     var typesByEvent = {};
+    var activeTicketByEvent = {};
     var includedOptional = {};
     var gaQty = {};
+    var gaTypeQtyByEvent = {};
     var timeslotsByEvent = {};
     events.forEach(function (item) {
         var id = String(item.event_id);
         selectedByEvent[id] = new Set((item.selected_seat_ids || []).map(String));
         typesByEvent[id] = {};
+        gaTypeQtyByEvent[id] = {};
         gaQty[id] = 0;
         includedOptional[id] = selectedByEvent[id].size > 0;
     });
@@ -270,19 +279,78 @@ document.addEventListener('DOMContentLoaded', function () {
     function selected(item) { return selectedByEvent[eventId(item)]; }
     function ticketTypes(item) { return Array.isArray(item.ticket_types) ? item.ticket_types : []; }
     function seats(item) { return Array.isArray(item.seats) ? item.seats : []; }
+    window.getPackageTicketTypes = function (requestedEventId) {
+        var item = events.find(function (candidate) {
+            return eventId(candidate) === String(requestedEventId);
+        });
+        if (!item) return {};
+        if (item.types && typeof item.types === 'object' && !Array.isArray(item.types)) {
+            return item.types;
+        }
+        return ticketTypes(item).reduce(function (catalog, type) {
+            if (type && type.id !== undefined && type.id !== null) {
+                catalog[String(type.id)] = type;
+            }
+            return catalog;
+        }, {});
+    };
     function isGa(item) { return !!item.general_admission; }
     function selCount(item) { return isGa(item) ? (gaQty[eventId(item)] || 0) : selectedByEvent[eventId(item)].size; }
-    function selectedTicket(item, seatType) {
-        var types = ticketTypes(item);
-        var typeMap = typesByEvent[eventId(item)];
-        var selectedId = typeMap[seatType];
-        var matching = types.filter(function (type) {
-            return (String(type.seat_type || 'Standard') === seatType) && (!selectedId || String(type.id) === selectedId);
-        });
-        if (!selectedId && matching.length) typeMap[seatType] = String(matching[0].id);
-        return matching[0] || null;
-    }
     function getSeatType(seat) { return String(seat.seat_type || 'Standard'); }
+    function ticketTypeSeatPrice(type, seatType) {
+        if (!type) return null;
+        var hasPriceMap = Object.prototype.hasOwnProperty.call(type, 'seat_type_prices');
+        var prices = type.seat_type_prices;
+        var useLegacyPrice = !hasPriceMap || prices === null || prices === undefined;
+        if (typeof prices === 'string') {
+            if (!prices.trim()) useLegacyPrice = true;
+            else {
+                try { prices = JSON.parse(prices); } catch (e) { return null; }
+            }
+        }
+        if (!useLegacyPrice) {
+            if (!prices || typeof prices !== 'object' || Array.isArray(prices)) return null;
+            if (!Object.keys(prices).length) return null;
+            var validPrices = Object.keys(prices).every(function(key) {
+                var value = prices[key];
+                return (typeof value === 'number' || (typeof value === 'string' && value.trim() !== ''))
+                    && isFinite(Number(value)) && Number(value) >= 0;
+            });
+            if (!validPrices) return null;
+            if (!Object.prototype.hasOwnProperty.call(prices, seatType)) return null;
+            var mappedPrice = Number(prices[seatType]);
+            return isFinite(mappedPrice) && mappedPrice >= 0 ? mappedPrice : null;
+        }
+        var legacySeatType = String(type.seat_type || 'Standard');
+        var legacyPrice = Number(type.price);
+        return legacySeatType === seatType && isFinite(legacyPrice) && legacyPrice >= 0 ? legacyPrice : null;
+    }
+    function activeTicket(item) {
+        var selectedId = activeTicketByEvent[eventId(item)];
+        return ticketTypes(item).find(function (type) { return String(type.id) === String(selectedId); }) || null;
+    }
+    window.getPackageActiveTicket = function (requestedEventId) {
+        var item = events.find(function (candidate) {
+            return eventId(candidate) === String(requestedEventId);
+        });
+        return item ? activeTicket(item) : null;
+    };
+    function selectedTicket(item, seatId) {
+        var selectedId = typesByEvent[eventId(item)][String(seatId)];
+        return ticketTypes(item).find(function (type) { return String(type.id) === String(selectedId); }) || null;
+    }
+    events.forEach(function (item) {
+        var supportedSeatTypes = isGa(item) ? ['Standard'] : seats(item).map(getSeatType);
+        var uniqueSeatTypes = supportedSeatTypes.filter(function (seatType, index) {
+            return supportedSeatTypes.indexOf(seatType) === index;
+        });
+        var firstCompatible = ticketTypes(item).find(function (type) {
+            return uniqueSeatTypes.some(function (seatType) {
+                return ticketTypeSeatPrice(type, seatType) !== null;
+            });
+        });
+        if (firstCompatible) activeTicketByEvent[eventId(item)] = String(firstCompatible.id);
+    });
     function clearSvg() { while (svg.firstChild) svg.removeChild(svg.firstChild); }
     function svgEl(tag, attrs) {
         var node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -355,6 +423,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (!box.checked) {
                         selectedByEvent[id].clear();
                         gaQty[id] = 0;
+                        gaTypeQtyByEvent[id] = {};
+                        typesByEvent[id] = {};
                         render();
                         updateCart();
                     } else {
@@ -437,39 +507,49 @@ document.addEventListener('DOMContentLoaded', function () {
         seats(item).forEach(function (seat) { seatTypes[getSeatType(seat)] = true; });
         if (isGa(item)) seatTypes = {Standard: true};
         container.innerHTML = '';
-        Object.keys(seatTypes).sort().forEach(function (seatType, index) {
-            var label = document.createElement('label');
-            label.className = 'form-label small mb-1';
-            label.htmlFor = 'crmevent-package-type-' + index;
-            label.textContent = seatType;
-            var select = document.createElement('select');
-            select.id = label.htmlFor;
-            select.className = 'form-select form-select-sm mb-2';
-            select.dataset.seatType = seatType;
-            var options = ticketTypes(item).filter(function (type) { return String(type.seat_type || 'Standard') === seatType; });
-            options.forEach(function (type) {
-                var option = document.createElement('option');
-                option.value = String(type.id);
-                option.textContent = String(type.name) + ' (' + currency + ' ' + (Math.round(Number(type.price || 0) * 100 + 1e-8) / 100).toFixed(2) + ')';
-                select.appendChild(option);
+        var compatibleTypes = ticketTypes(item).filter(function (type) {
+            return Object.keys(seatTypes).some(function (seatType) {
+                return ticketTypeSeatPrice(type, seatType) !== null;
             });
-            if (typesByEvent[eventId(item)][seatType]) select.value = typesByEvent[eventId(item)][seatType];
-            else if (options.length) typesByEvent[eventId(item)][seatType] = String(options[0].id);
-            select.addEventListener('change', function () {
-                typesByEvent[eventId(item)][seatType] = select.value;
-                updateCart();
-                renderMap();
-            });
-            container.appendChild(label);
-            if (!options.length) {
-                var warning = document.createElement('div');
-                warning.className = 'text-danger small mb-2';
-                warning.textContent = 'No active ticket type is configured for ' + seatType + ' seats.';
-                container.appendChild(warning);
-            } else {
-                container.appendChild(select);
-            }
         });
+        var label = document.createElement('label');
+        label.className = 'form-label small mb-1';
+        label.htmlFor = 'crmevent-package-active-ticket-type';
+        label.textContent = 'Active ticket type';
+        container.appendChild(label);
+        if (!compatibleTypes.length) {
+            var warning = document.createElement('div');
+            warning.className = 'text-danger small mb-2';
+            warning.textContent = 'No active ticket type is configured for this event’s seat types.';
+            container.appendChild(warning);
+            return;
+        }
+        var select = document.createElement('select');
+        select.id = label.htmlFor;
+        select.className = 'form-select form-select-sm';
+        compatibleTypes.forEach(function (type) {
+            var option = document.createElement('option');
+            option.value = String(type.id);
+            option.textContent = String(type.name || 'Ticket') + ' — ' + Object.keys(seatTypes).filter(function (seatType) {
+                return ticketTypeSeatPrice(type, seatType) !== null;
+            }).map(function (seatType) {
+                return seatType + ': ' + currency + ' ' + ticketTypeSeatPrice(type, seatType).toFixed(2);
+            }).join(', ');
+            select.appendChild(option);
+        });
+        var activeId = String(activeTicketByEvent[eventId(item)] || '');
+        if (compatibleTypes.some(function (type) { return String(type.id) === activeId; })) select.value = activeId;
+        else activeTicketByEvent[eventId(item)] = select.value = String(compatibleTypes[0].id);
+        select.addEventListener('change', function () {
+            activeTicketByEvent[eventId(item)] = select.value;
+            updateCart();
+            renderMap();
+        });
+        container.appendChild(select);
+        var note = document.createElement('div');
+        note.className = 'form-text';
+        note.textContent = 'Choose a ticket type, then select compatible seats. Existing assignments are preserved when you switch ticket types.';
+        container.appendChild(note);
     }
 
     function shouldShowSeat(seat, item) {
@@ -478,7 +558,8 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
     function isTicketable(item, seat) {
-        return seat.seat_status === 'Available' && !!selectedTicket(item, getSeatType(seat));
+        return seat.seat_status === 'Available'
+            && ticketTypeSeatPrice(activeTicket(item), getSeatType(seat)) !== null;
     }
     function renderGaPanel(item, panel) {
         var id = eventId(item);
@@ -488,7 +569,7 @@ document.addEventListener('DOMContentLoaded', function () {
         title.textContent = String(item.event_name || 'Event') + ' — General Admission';
         var note = document.createElement('p');
         note.className = 'text-muted small';
-        note.textContent = 'This event has no seating chart. Choose how many tickets you want; seats are not assigned.';
+        note.textContent = 'This event has no seating chart. Choose a quantity for each ticket type.';
         panel.appendChild(title);
         panel.appendChild(note);
         if (item.event && Number(item.event.timeslot_enabled_c) === 1 && !payload.subscriber_view) {
@@ -513,21 +594,41 @@ document.addEventListener('DOMContentLoaded', function () {
         if (payload.subscriber_view) {
             return;
         }
+        ticketTypes(item).forEach(function (type) {
+        var price = ticketTypeSeatPrice(type, 'Standard');
+        if (price === null) return;
+        var label = document.createElement('label');
+        label.className = 'form-label small mb-2';
+        label.textContent = String(type.name || 'Ticket') + ' — ' + currency + ' ' + price.toFixed(2);
         var input = document.createElement('input');
         input.type = 'number';
         input.min = '0';
+        input.max = '10000';
         input.step = '1';
-        input.className = 'form-control mx-auto';
-        input.style.maxWidth = '140px';
-        input.value = String(gaQty[id] || 0);
-        input.setAttribute('aria-label', 'General admission quantity');
+        input.className = 'form-control form-control-sm';
+        input.value = String(gaTypeQtyByEvent[id][String(type.id)] || 0);
+        input.setAttribute('aria-label', String(type.name || 'Ticket') + ' quantity');
         input.addEventListener('input', function () {
-            var value = Math.max(0, parseInt(input.value, 10) || 0);
-            gaQty[id] = value;
-            if (!item.required) includedOptional[id] = value > 0;
+            var otherQty = Object.keys(gaTypeQtyByEvent[id]).reduce(function (sum, ticketId) {
+                return sum + (ticketId === String(type.id) ? 0 : Math.max(0, parseInt(gaTypeQtyByEvent[id][ticketId], 10) || 0));
+            }, 0);
+            var value = Math.min(Math.max(0, 10000 - otherQty), Math.max(0, parseInt(input.value, 10) || 0));
+            input.value = String(value);
+            gaTypeQtyByEvent[id][String(type.id)] = value;
+            var mapping = {};
+            var next = 1;
+            ticketTypes(item).forEach(function (gaType) {
+                var quantity = Math.max(0, parseInt(gaTypeQtyByEvent[id][String(gaType.id)], 10) || 0);
+                for (var n = 0; n < quantity; n++, next++) mapping['GA-' + next] = String(gaType.id);
+            });
+            typesByEvent[id] = mapping;
+            gaQty[id] = next - 1;
+            if (!item.required) includedOptional[id] = gaQty[id] > 0;
             updateCart();
         });
-        panel.appendChild(input);
+        label.appendChild(input);
+        panel.appendChild(label);
+        });
     }
 
     function renderMap() {
@@ -608,7 +709,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 var selectedSet = selected(eventItem);
                 var available = seat.seat_status === 'Available';
                 var activeSelected = selectedSet.has(String(seat.id));
-                var canSelect = isTicketable(eventItem, seat);
+                var activeTicketMatchesSeat = isTicketable(eventItem, seat);
+                var canSelect = activeSelected || activeTicketMatchesSeat;
                 var cx = Number(seat.pos_x || 0);
                 var cy = Number(seat.pos_y || 0);
                 var radius = 9;
@@ -619,11 +721,17 @@ document.addEventListener('DOMContentLoaded', function () {
                         var twin = seats(other).filter(function (s) {
                             return Number(s.pos_x || 0) === cx && Number(s.pos_y || 0) === cy;
                         })[0];
-                        return !twin || twin.seat_status !== 'Available' || !isTicketable(other, twin);
+                        var sourceType = activeTicket(eventItem);
+                        var targetType = sourceType && ticketTypes(other).filter(function (type) {
+                            return String(type.id) === String(sourceType.id);
+                        })[0];
+                        var assignedTypeId = twin ? String(typesByEvent[eventId(other)][String(twin.id)] || '') : '';
+                        return !twin || twin.seat_status !== 'Available'
+                            || !targetType || ticketTypeSeatPrice(targetType, getSeatType(twin)) === null
+                            || (!!assignedTypeId && assignedTypeId !== String((sourceType || {}).id || ''));
                     });
                     if (blockedElsewhere && !activeSelected) {
                         available = false;
-                        canSelect = false;
                     }
                     events.forEach(function (other, otherIndex) {
                         if (other === eventItem || isGa(other)) return;
@@ -645,7 +753,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
                 var title = svgEl('title', {});
                 title.textContent = String(eventItem.event_name || 'Event') + ' — ' + String(seat.name || seat.id)
-                    + ' — ' + (activeSelected ? 'Selected' : (available ? 'Available' : 'Unavailable'));
+                    + ' — ' + (activeSelected ? 'Selected' : (available ? 'Available' : 'Unavailable'))
+                    + (available && !activeSelected && !activeTicketMatchesSeat
+                        ? ' — no compatible active ticket type for ' + getSeatType(seat) : '');
                 circle.appendChild(title);
                 if (canSelect && !payload.subscriber_view) {
                     circle.addEventListener('click', function () {
@@ -653,32 +763,77 @@ document.addEventListener('DOMContentLoaded', function () {
                             var targets = events.filter(function (candidate) {
                                 return !isGa(candidate) && (candidate === eventItem || candidate.required || includedOptional[eventId(candidate)]);
                             });
-                            var cxKey = Number(seat.pos_x || 0), cyKey = Number(seat.pos_y || 0);
-                            var picks = [];
-                            targets.forEach(function (candidate) {
-                                var match = seats(candidate).filter(function (s) {
-                                    return Number(s.pos_x || 0) === cxKey && Number(s.pos_y || 0) === cyKey;
-                                })[0];
-                                if (match) picks.push({item: candidate, seat: match});
-                            });
                             var removing = selectedSet.has(String(seat.id));
-                            if (!removing && !picks.every(function (p) { return isTicketable(p.item, p.seat); })) {
-                                document.getElementById('crmevent-package-counts').textContent = 'That seat is not available for every event in the package.';
-                                return;
+                            var overlayPlan;
+                            if (removing) {
+                                var assignedSourceTypeId = String(typesByEvent[eventId(eventItem)][String(seat.id)] || '');
+                                var removalPicks = [];
+                                var removalConflicts = [];
+                                targets.forEach(function (candidate) {
+                                    var matches = seats(candidate).filter(function (candidateSeat) {
+                                        return Number(candidateSeat.pos_x || 0) === Number(seat.pos_x || 0)
+                                            && Number(candidateSeat.pos_y || 0) === Number(seat.pos_y || 0);
+                                    });
+                                    if (matches.length !== 1) {
+                                        removalConflicts.push(String(candidate.event_name || 'Event') + ': matching seat is missing or ambiguous.');
+                                        return;
+                                    }
+                                    var targetSeat = matches[0];
+                                    var targetSeatId = String(targetSeat.id);
+                                    if (!selected(candidate).has(targetSeatId)
+                                        || String(typesByEvent[eventId(candidate)][targetSeatId] || '') !== assignedSourceTypeId) {
+                                        removalConflicts.push(String(candidate.event_name || 'Event') + ': copied selection conflicts with the source ticket type.');
+                                        return;
+                                    }
+                                    removalPicks.push({item: candidate, seat: targetSeat, seatId: targetSeatId});
+                                });
+                                if (removalConflicts.length || removalPicks.length !== targets.length) {
+                                    document.getElementById('crmevent-package-counts').textContent = removalConflicts.join(' ');
+                                    return;
+                                }
+                                overlayPlan = {valid: true, picks: removalPicks};
+                            } else {
+                                var sourceType = activeTicket(eventItem);
+                                overlayPlan = window.CRMEventPackageOverlay.plan({
+                                    sourceSeat: seat,
+                                    sourceTicketTypeId: sourceType ? sourceType.id : '',
+                                    targets: targets,
+                                    getEventId: eventId,
+                                    getSeats: seats,
+                                    getTicketTypes: ticketTypes,
+                                    getAssignedTypeId: function (targetEventId, targetSeatId) {
+                                        return typesByEvent[targetEventId][targetSeatId] || '';
+                                    },
+                                    getTicketTypeSeatPrice: ticketTypeSeatPrice
+                                });
+                                if (!overlayPlan.valid) {
+                                    document.getElementById('crmevent-package-counts').textContent = overlayPlan.conflicts.join(' ');
+                                    return;
+                                }
                             }
-                            picks.forEach(function (p) {
-                                if (!p.item.required) includedOptional[eventId(p.item)] = true;
-                                var set = selected(p.item);
-                                if (removing) set.delete(String(p.seat.id));
-                                else set.add(String(p.seat.id));
+                            overlayPlan.picks.forEach(function (pick) {
+                                var targetEvent = pick.item || pick.event;
+                                var targetEventId = pick.eventId || eventId(targetEvent);
+                                var targetSeatId = pick.seatId;
+                                if (!targetEvent.required) includedOptional[targetEventId] = true;
+                                var set = selected(targetEvent);
+                                if (removing) {
+                                    set.delete(targetSeatId);
+                                    delete typesByEvent[targetEventId][targetSeatId];
+                                } else {
+                                    set.add(targetSeatId);
+                                    typesByEvent[targetEventId][targetSeatId] = pick.ticketTypeId;
+                                }
                             });
                             updateCart();
                             renderMap();
                             return;
                         }
                         if (!eventItem.required) includedOptional[eventId(eventItem)] = true;
-                        if (selectedSet.has(String(seat.id))) {
-                            selectedSet.delete(String(seat.id));
+                        var selectedSeatId = String(seat.id);
+                        if (selectedSet.has(selectedSeatId)) {
+                            selectedSet.delete(selectedSeatId);
+                            delete typesByEvent[eventId(eventItem)][selectedSeatId];
                         } else {
                             var currentCounts = events.filter(function (candidate) {
                                 return eventId(candidate) !== eventId(eventItem) && selCount(candidate) > 0;
@@ -689,7 +844,8 @@ document.addEventListener('DOMContentLoaded', function () {
                                 document.getElementById('crmevent-package-counts').textContent = 'Choose the same number of seats for each selected event.';
                                 return;
                             }
-                            selectedSet.add(String(seat.id));
+                            selectedSet.add(selectedSeatId);
+                            typesByEvent[eventId(eventItem)][selectedSeatId] = String((activeTicket(eventItem) || {}).id || '');
                         }
                         updateCart();
                         renderMap();
@@ -758,14 +914,29 @@ document.addEventListener('DOMContentLoaded', function () {
                     counts.push(qty);
                     if (seatCount === null) seatCount = qty;
                     else if (seatCount !== qty) valid = false;
-                    var gaTicket = selectedTicket(item, 'Standard');
-                    if (!gaTicket) { valid = false; return; }
-                    total += Math.round(Number(gaTicket.price || 0) * 100 + 1e-8) / 100 * qty;
-                    var gaRow = document.createElement('li');
-                    gaRow.className = 'list-group-item px-0 py-1 small';
-                    gaRow.textContent = String(item.event_name || 'Event') + ' — General Admission x ' + qty
-                        + ' (' + currency + ' ' + (Math.round(Number(gaTicket.price || 0) * 100 + 1e-8) / 100 * qty).toFixed(2) + ')';
-                    list.appendChild(gaRow);
+                    var gaTypeMap = typesByEvent[id] || {};
+                    var assignedGaIds = Object.keys(gaTypeMap);
+                    if (assignedGaIds.length !== qty) valid = false;
+                    var gaByType = {};
+                    assignedGaIds.forEach(function (seatId) {
+                        var gaTicket = selectedTicket(item, seatId);
+                        var gaPrice = ticketTypeSeatPrice(gaTicket, 'Standard');
+                        if (gaPrice === null) { valid = false; return; }
+                        var ticketId = String(gaTicket.id);
+                        if (!gaByType[ticketId]) gaByType[ticketId] = {ticket: gaTicket, count: 0, amount: 0};
+                        gaByType[ticketId].count++;
+                        gaByType[ticketId].amount += Math.round(gaPrice * 100 + 1e-8) / 100;
+                        total += Math.round(gaPrice * 100 + 1e-8) / 100;
+                    });
+                    Object.keys(gaByType).forEach(function (ticketId) {
+                        var group = gaByType[ticketId];
+                        var gaRow = document.createElement('li');
+                        gaRow.className = 'list-group-item px-0 py-1 small';
+                        gaRow.textContent = String(item.event_name || 'Event') + ' — General Admission: '
+                            + String(group.ticket.name || 'Ticket') + ' x ' + group.count
+                            + ' (' + currency + ' ' + group.amount.toFixed(2) + ')';
+                        list.appendChild(gaRow);
+                    });
                 }
                 return;
             }
@@ -778,14 +949,14 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             ids.forEach(function (seatId) {
                 var seat = seats(item).find(function (entry) { return String(entry.id) === seatId; });
-                if (!seat || !isTicketable(item, seat)) { valid = false; return; }
-                var ticket = selectedTicket(item, getSeatType(seat));
-                if (!ticket) { valid = false; return; }
-                total += Math.round(Number(ticket.price || 0) * 100 + 1e-8) / 100;
+                var ticket = selectedTicket(item, seatId);
+                var price = ticketTypeSeatPrice(ticket, seat ? getSeatType(seat) : '');
+                if (!seat || seat.seat_status !== 'Available' || price === null) { valid = false; return; }
+                total += Math.round(price * 100 + 1e-8) / 100;
                 var row = document.createElement('li');
                 row.className = 'list-group-item px-0 py-1 small';
                 row.textContent = String(item.event_name || 'Event') + ' — ' + String(seat.name || seat.id)
-                    + ' (' + currency + ' ' + (Math.round(Number(ticket.price || 0) * 100 + 1e-8) / 100).toFixed(2) + ')';
+                    + ' — ' + String(ticket.name || 'Ticket') + ' (' + currency + ' ' + (Math.round(price * 100 + 1e-8) / 100).toFixed(2) + ')';
                 list.appendChild(row);
             });
         });
@@ -810,7 +981,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var distinctProgramCount = Object.keys(selectedPrograms).length;
         var countText = selectedCount + ' event(s) selected. Seats per event: ' + (seatCount || 0)
             + '. Required events: ' + requiredCount + '.';
-        if (minimumPrograms > 0) {
+        if (programRule) {
             countText += ' Programs selected: ' + distinctProgramCount + ' of ' + minimumPrograms + ' minimum.';
             if (distinctProgramCount < minimumPrograms) {
                 countText += ' Select events from at least ' + minimumPrograms + ' different programs.';

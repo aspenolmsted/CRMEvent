@@ -232,28 +232,38 @@ usort($seats, static function (array $a, array $b): int {
 });
 
 // 3. Fetch Active Ticket Types for this Event
+require_once 'modules/ev_TicketTypes/CRMEventTicketTypePricing.php';
 $ttSql = "
     SELECT
-        id,
-        name,
-        price,
-        seat_type,
-        quantity_available,
-        quantity_sold,
-        description,
-        available_single,
-        available_package
-    FROM `{$ttTable}`
-    WHERE event_id = '{$escapedEventId}'
-      AND status = 'Active'
-      AND deleted = 0
-    ORDER BY price ASC
+        tt.id,
+        tt.name,
+        tt.price,
+        tt.seat_type,
+        tt.seat_type_prices,
+        ett.quantity_available,
+        ett.quantity_sold,
+        tt.description,
+        tt.available_single,
+        tt.available_package
+    FROM `{$ttTable}` tt
+    INNER JOIN ev_event_ticket_types ett ON ett.ticket_type_id = tt.id AND ett.deleted = 0
+    WHERE ett.event_id = '{$escapedEventId}'
+      AND tt.status = 'Active'
+      AND tt.deleted = 0
+    ORDER BY tt.price ASC
 ";
 
 $ttRes = $db->query($ttSql);
 $ticketTypes = array();
 if ($ttRes) {
     while ($row = $db->fetchByAssoc($ttRes)) {
+        try {
+            $row['seat_type_prices'] = (object) CRMEventTicketTypePricing::prices($row);
+        } catch (InvalidArgumentException $e) {
+            http_response_code(500);
+            echo json_encode(array('error' => 'Invalid ticket type pricing.'));
+            exit;
+        }
         $row['price'] = (float) $row['price'];
         $row['seat_type'] = trim((string) ($row['seat_type'] ?? '')) ?: 'Standard';
         $row['available_single'] = ($row['available_single'] ?? '1') === '0' ? 0 : 1;

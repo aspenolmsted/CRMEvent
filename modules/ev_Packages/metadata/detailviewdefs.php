@@ -39,6 +39,7 @@ $viewdefs['ev_Packages']['DetailView'] = [
         'default' => [
             ['name', 'status'],
             ['minimum_programs', 'exclude_fees'],
+            ['prorate_after_start'],
             ['description'],
             ['assigned_user_name'],
         ],

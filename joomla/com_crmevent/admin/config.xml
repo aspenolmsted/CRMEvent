@@ -18,6 +18,17 @@
             required="true"
         />
         <field
+            name="suitecrm8_legacy"
+            type="radio"
+            label="COM_CRMEVENT_SUITECRM8_LEGACY"
+            description="COM_CRMEVENT_SUITECRM8_LEGACY_DESC"
+            default="0"
+            class="btn-group btn-group-yesno"
+        >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+        <field
             name="suitecrm_user"
             type="text"
             label="COM_CRMEVENT_SUITECRM_USER"
@@ -61,6 +72,23 @@
     </fieldset>
 
     <fieldset name="payments" label="COM_CRMEVENT_PAYMENTS_SETTINGS">
+        <field
+            name="enable_renewals"
+            type="radio"
+            label="COM_CRMEVENT_ENABLE_RENEWALS"
+            description="COM_CRMEVENT_ENABLE_RENEWALS_DESC"
+            default="0"
+            class="btn-group btn-group-yesno"
+        >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+        <field
+            name="renewal_return_base_url"
+            type="url"
+            label="COM_CRMEVENT_RENEWAL_RETURN_BASE_URL"
+            description="COM_CRMEVENT_RENEWAL_RETURN_BASE_URL_DESC"
+        />
         <field
             name="payment_gateway"
             type="list"

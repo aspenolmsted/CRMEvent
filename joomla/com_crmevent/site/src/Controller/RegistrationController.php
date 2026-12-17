@@ -50,8 +50,13 @@ class RegistrationController extends BaseController
         if (!is_array($seatIds)) {
             $seatIds = array();
         }
-        $rawTicketTypes = $input->getString('ticket_type_ids_by_seat_type', '{}');
-        $ticketTypeIdsBySeatType = json_decode($rawTicketTypes, true);
+        $rawTicketTypesBySeat = $input->getString('ticket_type_ids_by_seat', '');
+        $ticketTypeIdsBySeat = json_decode($rawTicketTypesBySeat, true);
+        if (!is_array($ticketTypeIdsBySeat)) {
+            $ticketTypeIdsBySeat = array();
+        }
+        $rawLegacyTicketTypes = $input->getString('ticket_type_ids_by_seat_type', '{}');
+        $ticketTypeIdsBySeatType = json_decode($rawLegacyTicketTypes, true);
         if (!is_array($ticketTypeIdsBySeatType)) {
             $ticketTypeIdsBySeatType = array();
         }
@@ -76,6 +81,7 @@ class RegistrationController extends BaseController
         try {
             $pending = $client->createPendingRegistration(array(
                 'event_id'                        => $eventId,
+                'ticket_type_ids_by_seat'         => $ticketTypeIdsBySeat,
                 'ticket_type_ids_by_seat_type'    => $ticketTypeIdsBySeatType,
                 'seat_ids'                        => $seatIds,
                 'general_admission'               => $input->getInt('ga_quantity', 0) > 0,

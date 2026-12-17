@@ -30,7 +30,8 @@ class CRMEventEventTimeHooks
             $raw = (string) ($bean->fetched_row[$field] ?? '');
             $original = CRMEventTime::parse($raw, $boundary === 'end');
             $current = CRMEventTime::parse((string) ($bean->$field ?? ''), $boundary === 'end');
-            if ($original !== null && isset($_POST[$field]) && empty($_POST[$field . '_crmevent_ready'])
+            if ($original !== null && empty($bean->crmevent_mass_update)
+                && isset($_POST[$field]) && empty($_POST[$field . '_crmevent_ready'])
                 && ($original['seconds'] % 900 !== 0)
                 && ($current === null || $current['seconds'] !== $original['seconds'])) {
                 throw new RuntimeException('Unable to safely save the existing timeslot ' . $boundary
@@ -40,6 +41,23 @@ class CRMEventEventTimeHooks
                 && intdiv($original['seconds'], 60) === intdiv($current['seconds'], 60)) {
                 $bean->$field = $raw;
             }
+
         }
+    }
+
+    public function afterUiFrame(): void
+    {
+        $action = strtolower((string) ($_REQUEST['action'] ?? 'index'));
+        if (!in_array($action, array('index', 'listview'), true)) {
+            return;
+        }
+        $labels = array(
+            translate('LBL_TIMESLOT_DAILY_START', 'FP_events'),
+            translate('LBL_TIMESLOT_DAILY_END', 'FP_events'),
+        );
+        echo getVersionedScript('modules/ev_PackageSubscriptions/js/event-mass-update.js');
+        echo '<script>window.crmEventAddMassTimes('
+            . json_encode($labels, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)
+            . ');</script>';
     }
 }

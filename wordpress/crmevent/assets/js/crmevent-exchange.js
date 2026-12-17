@@ -41,7 +41,10 @@ document.addEventListener('DOMContentLoaded', function () {
         var seatType = seatSelect.options[seatSelect.selectedIndex].getAttribute('data-seat-type');
         var firstAvailable = null;
         Array.prototype.forEach.call(typeSelect.options, function (option) {
-            var matches = option.getAttribute('data-seat-type') === seatType;
+            var prices = JSON.parse(option.getAttribute('data-prices') || '{}');
+            var price = prices[seatType];
+            var matches = Object.prototype.hasOwnProperty.call(prices, seatType) && (typeof price === 'number' || typeof price === 'string') && String(price).trim() !== '' && isFinite(Number(price)) && Number(price) >= 0;
+            option.setAttribute('data-price', matches ? String(price) : '');
             option.hidden = !matches;
             option.disabled = !matches;
             if (matches && !firstAvailable) {
@@ -50,6 +53,8 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         if (firstAvailable) {
             firstAvailable.selected = true;
+        } else {
+            typeSelect.selectedIndex = -1;
         }
         updatePrice();
     }
@@ -75,6 +80,11 @@ document.addEventListener('DOMContentLoaded', function () {
     updateOptions();
 
     form.addEventListener('submit', async function (event) {
+        var selectedOption = typeSelect.options[typeSelect.selectedIndex];
+        if (!selectedOption || selectedOption.disabled) {
+            event.preventDefault();
+            return;
+        }
         if (gateway !== 'stripe' || !stripe || !cardElement) {
             return;
         }

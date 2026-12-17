@@ -7,6 +7,7 @@ class TimeslotTestDb
 {
     public $registrations = [];
     public $locked = false;
+    public $inventoryLocked = false;
     public $eventDates = ['date_start' => '2026-07-01 13:00:00', 'date_end' => '2026-07-02 21:00:00'];
     public $hasSeats = false;
 
@@ -14,6 +15,11 @@ class TimeslotTestDb
     public function query($sql)
     {
         if (strpos($sql, 'GET_LOCK') !== false) {
+            if (strpos($sql, 'crmevent-inv-') !== false) {
+                if ($this->inventoryLocked) return (object) ['rows' => [['acquired' => 0]]];
+                $this->inventoryLocked = true;
+                return (object) ['rows' => [['acquired' => 1]]];
+            }
             if ($this->locked) {
                 return (object) ['rows' => [['acquired' => 0]]];
             }
@@ -21,6 +27,10 @@ class TimeslotTestDb
             return (object) ['rows' => [['acquired' => 1]]];
         }
         if (strpos($sql, 'RELEASE_LOCK') !== false) {
+            if (strpos($sql, 'crmevent-inv-') !== false) {
+                $this->inventoryLocked = false;
+                return (object) ['rows' => [['released' => 1]]];
+            }
             $this->locked = false;
             return (object) ['rows' => [['released' => 1]]];
         }
@@ -30,6 +40,26 @@ class TimeslotTestDb
         if (strpos($sql, 'SELECT event_id, timeslot_start') !== false) {
             preg_match("/WHERE id = '([^']+)'/", $sql, $match);
             return (object) ['rows' => isset($this->registrations[$match[1]]) ? [$this->registrations[$match[1]]] : []];
+        }
+        if (strpos($sql, 'SELECT event_id, ticket_type_id') !== false) {
+            preg_match("/WHERE id = '([^']+)'/", $sql, $match);
+            $row = $this->registrations[$match[1]] ?? null;
+            if ($row) $row += ['ticket_type_id' => 'type-1', 'selected_seat_ids' => '[]', 'selected_ticket_type_map' => '{}'];
+            return (object) ['rows' => $row ? [$row] : []];
+        }
+        if (strpos($sql, 'FROM ev_event_ticket_types') !== false) {
+            return (object) ['rows' => [['id' => 'link-1', 'ticket_type_id' => 'type-1', 'quantity_available' => 0]]];
+        }
+        if (strpos($sql, 'SELECT id, event_id, contact_id') !== false) {
+            $rows = [];
+            foreach ($this->registrations as $row) {
+                $row += ['ticket_type_id' => 'type-1', 'selected_seat_ids' => '[]', 'selected_ticket_type_map' => '{}'];
+                $rows[] = $row;
+            }
+            return (object) ['rows' => $rows];
+        }
+        if (strpos($sql, 'UPDATE ev_event_ticket_types') !== false) {
+            return true;
         }
         if (strpos($sql, 'SELECT id FROM ev_event_seats') !== false) {
             return (object) ['rows' => $this->hasSeats ? [['id' => 'seat-1']] : []];
@@ -242,6 +272,7 @@ $bean = new ev_Registrations();
 $bean->event_id = 'event-1';
 $bean->timeslot_start = $slots[1]['start'];
 $bean->quantity = 25;
+$bean->ticket_type_id = 'type-1';
 $bean->registration_status = 'Pending';
 $bean->selected_seat_ids = '[]';
 if ($bean->save() !== 'saved' || DBManagerFactory::$db->locked) {
@@ -267,7 +298,7 @@ try {
         throw $e;
     }
 }
-if (DBManagerFactory::$db->locked) {
+if (DBManagerFactory::$db->locked || DBManagerFactory::$db->inventoryLocked) {
     throw new RuntimeException('A failed bean save left the capacity lock held.');
 }
 

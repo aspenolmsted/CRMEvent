@@ -31,6 +31,12 @@ $dictionary['ev_Packages'] = [
             'type' => 'bool',
             'default' => 0,
         ],
+        'prorate_after_start' => [
+            'name' => 'prorate_after_start',
+            'vname' => 'LBL_PRORATE_AFTER_START',
+            'type' => 'bool',
+            'default' => 0,
+        ],
         'ev_package_events' => [
             'name' => 'ev_package_events',
             'type' => 'link',

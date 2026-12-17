@@ -47,12 +47,18 @@ namespace {
     require_once __DIR__ . '/../custom/CRMEvent_core_extension/CRMEvent/backend/Process/PackageAction.php';
     require_once __DIR__ . '/../custom/CRMEvent_core_extension/CRMEvent/backend/Process/PackageRolloverAction.php';
     require_once __DIR__ . '/../custom/CRMEvent_core_extension/CRMEvent/backend/Process/PackageReleaseUnrenewedAction.php';
+    require_once __DIR__ . '/../custom/CRMEvent_core_extension/CRMEvent/backend/Process/TicketTypeConfigurePricesAction.php';
+    require_once __DIR__ . '/../custom/CRMEvent_core_extension/CRMEvent/backend/Process/StaffReturnAction.php';
     require __DIR__ . '/../modules/ev_Packages/metadata/detailviewdefs.php';
+    require __DIR__ . '/../modules/ev_TicketTypes/metadata/detailviewdefs.php';
+    require __DIR__ . '/../modules/ev_Registrations/metadata/detailviewdefs.php';
+    require __DIR__ . '/../modules/ev_PackageSubscriptions/metadata/detailviewdefs.php';
 
     $mapper = new class implements \App\Module\Service\ModuleNameMapperInterface {
         public function toLegacy(string $module): string
         {
-            return $module === 'ev-packages' ? 'ev_Packages' : $module;
+            return ['ev-packages' => 'ev_Packages', 'ev-ticket-types' => 'ev_TicketTypes',
+                'ev-registrations' => 'ev_Registrations', 'ev-package-subscriptions' => 'ev_PackageSubscriptions'][$module] ?? $module;
         }
     };
     $cases = [
@@ -88,6 +94,59 @@ namespace {
                 throw new \RuntimeException('Invalid options were accepted: ' . $key);
             } catch (\ApiPlatform\Exception\InvalidArgumentException $expected) {
             }
+            $handler = new \App\Extension\CRMEvent\backend\Process\StaffReturnAction($mapper);
+            foreach (['ev-registrations' => 'ev_Registrations', 'ev-package-subscriptions' => 'ev_PackageSubscriptions'] as $route => $legacy) {
+                $definition = $viewdefs[$legacy]['DetailView']['recordActions']['actions']['crmevent-return-tickets'] ?? null;
+                if (!$definition || $definition['acl'] !== ['edit'] || $definition['labelKey'] !== 'LBL_RETURN_TICKETS') {
+                    throw new \RuntimeException('Staff return action missing for ' . $legacy);
+                }
+                $options = ['module' => $route, 'id' => 'record-123', 'action' => $handler->getProcessType()];
+                $process = new \App\Process\Entity\Process($options);
+                $handler->validate($process);
+                $handler->configure($process);
+                $handler->run($process);
+                if ($handler->getRequiredACLs($process) !== [$legacy => [['action' => 'edit', 'record' => 'record-123']]]
+                    || $process->data['params']['route'] !== $route . '/ReturnTickets/record-123') {
+                    throw new \RuntimeException('Invalid SuiteCRM 8 staff return redirect');
+                }
+            }
+            try {
+                $handler->validate(new \App\Process\Entity\Process(['module' => 'accounts', 'id' => 'record-123', 'action' => $handler->getProcessType()]));
+                throw new \RuntimeException('Invalid staff return module was accepted');
+            } catch (\ApiPlatform\Exception\InvalidArgumentException $expected) {
+            }
+        }
+    }
+    $handler = new \App\Extension\CRMEvent\backend\Process\TicketTypeConfigurePricesAction($mapper);
+    $definition = $viewdefs['ev_TicketTypes']['DetailView']['recordActions']['actions']['crmevent-configure-prices'] ?? null;
+    if (!$definition || $definition['key'] !== 'crmevent-configure-prices'
+        || $definition['labelKey'] !== 'LBL_CONFIGURE_PRICES'
+        || $definition['asyncProcess'] !== true || $definition['modes'] !== ['detail']
+        || $definition['acl'] !== ['edit'] || $definition['params']['expanded'] !== true) {
+        throw new \RuntimeException('Invalid SuiteCRM 8 ticket price action definition');
+    }
+    $options = ['module' => 'ev-ticket-types', 'id' => 'type-123', 'action' => $handler->getProcessType()];
+    $process = new \App\Process\Entity\Process($options);
+    $handler->validate($process);
+    $handler->configure($process);
+    $handler->run($process);
+    if ($handler->getProcessType() !== 'record-crmevent-configure-prices'
+        || $handler->requiredAuthRole() !== 'ROLE_USER'
+        || $handler->getRequiredACLs($process) !== ['ev_TicketTypes' => [['action' => 'edit', 'record' => 'type-123']]]
+        || $process->id !== $handler->getProcessType() || $process->async !== false
+        || $process->status !== 'success' || $process->data['handler'] !== 'redirect'
+        || $process->data['params']['route'] !== 'ev-ticket-types/ConfigurePrices/type-123') {
+        throw new \RuntimeException('Invalid SuiteCRM 8 ticket price redirect');
+    }
+    foreach ([
+        array_merge($options, ['module' => 'accounts']),
+        array_merge($options, ['id' => '']),
+        array_merge($options, ['action' => 'record-other']),
+    ] as $invalidOptions) {
+        try {
+            $handler->validate(new \App\Process\Entity\Process($invalidOptions));
+            throw new \RuntimeException('Invalid ticket price action options were accepted');
+        } catch (\ApiPlatform\Exception\InvalidArgumentException $expected) {
         }
     }
     echo "SuiteCRM 8 package action tests passed\n";

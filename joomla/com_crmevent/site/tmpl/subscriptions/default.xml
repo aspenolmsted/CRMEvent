@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<metadata>
+    <layout title="My Subscriptions">
+        <message>Displays subscriptions associated with the logged-in Joomla user's email address and, when enabled, offers eligible renewals.</message>
+    </layout>
+</metadata>

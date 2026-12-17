@@ -15,4 +15,9 @@ class ev_RegistrationsController extends SugarController
     {
         $this->view = 'timeslotregister';
     }
+
+    public function action_ReturnTickets()
+    {
+        $this->view = 'returntickets';
+    }
 }

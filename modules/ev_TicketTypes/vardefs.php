@@ -12,7 +12,7 @@ $dictionary['ev_TicketTypes'] = [
             'name' => 'event_id',
             'vname' => 'LBL_EVENT_ID',
             'type' => 'id',
-            'required' => true,
+            'required' => false,
             'reportable' => false,
         ],
         'event_name' => [
@@ -28,7 +28,7 @@ $dictionary['ev_TicketTypes'] = [
             'dbType' => 'varchar',
             'len' => '255',
             'source' => 'non-db',
-            'required' => true,
+            'required' => false,
         ],
         'fp_events' => [
             'name' => 'fp_events',
@@ -54,6 +54,14 @@ $dictionary['ev_TicketTypes'] = [
             'len' => '50',
             'default' => 'Standard',
             'required' => true,
+        ],
+        'seat_type_prices' => [
+            'name' => 'seat_type_prices',
+            'vname' => 'LBL_SEAT_TYPE_PRICES',
+            'type' => 'text',
+            'rows' => 4,
+            'cols' => 50,
+            'comment' => 'JSON object mapping seat types to prices; empty uses the legacy seat type and price.',
         ],
         'fair_market_value' => [
             'name' => 'fair_market_value',
@@ -120,6 +128,13 @@ $dictionary['ev_TicketTypes'] = [
             'relationship' => 'ev_ticket_types_ev_registrations',
             'source' => 'non-db',
             'vname' => 'LBL_REGISTRATIONS_SUBPANEL_TITLE',
+        ],
+        'ev_event_ticket_types' => [
+            'name' => 'ev_event_ticket_types',
+            'type' => 'link',
+            'relationship' => 'ev_ticket_types_ev_event_ticket_types',
+            'source' => 'non-db',
+            'vname' => 'LBL_EVENT_TICKET_TYPES',
         ],
     ],
     'relationships' => [

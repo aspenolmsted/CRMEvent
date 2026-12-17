@@ -27,6 +27,13 @@ $crmeventAdminOptions['Administration']['crmevent_timeslots'] = array(
     './index.php?module=ev_PackageSubscriptions&action=TimeslotSettings',
     'crmevent-timeslots',
 );
+$crmeventAdminOptions['Administration']['crmevent_returns'] = array(
+    'Currencies',
+    'LBL_CRMEVENT_RETURN_TITLE',
+    'LBL_CRMEVENT_RETURN_DESCRIPTION',
+    './index.php?module=ev_PackageSubscriptions&action=ReturnSettings',
+    'currencies',
+);
 $admin_group_header[] = array(
     'LBL_CRMEVENT_ADMIN_TITLE',
     '',

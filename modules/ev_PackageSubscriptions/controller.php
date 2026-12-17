@@ -21,4 +21,14 @@ class ev_PackageSubscriptionsController extends SugarController
         $this->view = 'timeslotsettings';
     }
 
+    public function action_ReturnSettings()
+    {
+        $this->view = 'returnsettings';
+    }
+
+    public function action_ReturnTickets()
+    {
+        $this->view = 'returntickets';
+    }
+
 }

@@ -82,17 +82,22 @@ class ev_RegistrationsViewTimeslotregister extends SugarView
             if (!$availableSlots) {
                 continue;
             }
-            $result = $db->query("SELECT id FROM ev_ticket_types WHERE event_id = '{$eid}'
-                AND status = 'Active' AND available_single = 1 AND deleted = 0 ORDER BY price, name");
+            $result = $db->query("SELECT tt.id FROM ev_ticket_types tt
+                INNER JOIN ev_event_ticket_types ett ON ett.ticket_type_id = tt.id AND ett.deleted = 0
+                WHERE ett.event_id = '{$eid}' AND tt.status = 'Active' AND tt.available_single = 1
+                AND tt.deleted = 0 ORDER BY tt.price, tt.name");
             if (!$result) {
                 throw new RuntimeException('Unable to load ticket types.');
             }
             $types = array();
+            require_once 'modules/ev_TicketTypes/CRMEventTicketTypePricing.php';
             while ($row = $db->fetchByAssoc($result)) {
                 $type = BeanFactory::getBean('ev_TicketTypes', (string) $row['id']);
-                if ($type && !empty($type->id) && $type->ACLAccess('view')
-                    && is_numeric($type->price) && is_finite((float) $type->price) && (float) $type->price >= 0) {
-                    $types[(string) $type->id] = array('name' => (string) $type->name, 'price' => round((float) $type->price, 2));
+                if ($type && !empty($type->id) && $type->ACLAccess('view')) {
+                    $prices = CRMEventTicketTypePricing::prices($type);
+                    if (array_key_exists('Standard', $prices)) {
+                        $types[(string) $type->id] = array('name' => (string) $type->name, 'price' => round($prices['Standard'], 2));
+                    }
                 }
             }
             $slots = array();

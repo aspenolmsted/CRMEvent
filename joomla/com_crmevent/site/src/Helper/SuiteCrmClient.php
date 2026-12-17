@@ -57,6 +57,10 @@ class SuiteCrmClient
         if ($baseUrl === '') {
             throw new \RuntimeException('SuiteCRM URL is not configured in CRMEvent component options.');
         }
+        if ((bool) ((int) $this->params->get('suitecrm8_legacy', 0))
+            && !preg_match('#/legacy$#i', $baseUrl)) {
+            $baseUrl .= '/legacy';
+        }
         return $baseUrl;
     }
 
@@ -164,6 +168,9 @@ class SuiteCrmClient
                 'deleted'                   => 0,
             ));
 
+            if (!isset($res['entry_list']) || !is_array($res['entry_list'])) {
+                throw new \RuntimeException('SuiteCRM returned an invalid entry list.');
+            }
             $page = $this->flattenEntryList($res);
             $rows = array_merge($rows, $page);
             $nextOffset = isset($res['next_offset']) ? (int) $res['next_offset'] : $offset + count($page);
@@ -247,6 +254,92 @@ class SuiteCrmClient
         ));
 
         return $rows[0] ?? null;
+    }
+
+    public function getMySubscriptionLookup(string $email): array
+    {
+        $contacts = $this->getContactsByEmail($email);
+        $contactIds = array_values(array_unique(array_filter(array_map(
+            static function (array $contact): string {
+                $id = (string) ($contact['id'] ?? '');
+                return preg_match('/^[a-zA-Z0-9\-]+$/D', $id) ? $id : '';
+            },
+            $contacts
+        ))));
+        if (empty($contactIds)) {
+            return array('contact_count' => count($contacts), 'subscriptions' => array());
+        }
+
+        $contactList = "'" . implode("','", $contactIds) . "'";
+        $rows = $this->getEntryList(
+            'ev_PackageSubscriptions',
+            "ev_package_subscriptions.contact_id IN ({$contactList})",
+            array('id', 'name', 'contact_id', 'subscription_status', 'quantity', 'rolled_over_from_id', 'amount_paid')
+        );
+        foreach ($rows as $row) {
+            if (!array_key_exists('contact_id', $row)) {
+                throw new \RuntimeException('SuiteCRM returned a subscription without its contact.');
+            }
+        }
+        $subscriptions = array_values(array_filter($rows, static function (array $row) use ($contactIds): bool {
+            return in_array((string) ($row['contact_id'] ?? ''), $contactIds, true);
+        }));
+
+        return array('contact_count' => count($contacts), 'subscriptions' => $subscriptions);
+    }
+
+    public function renewalOperation(string $email, string $subscriptionId, string $operation, array $details = array()): array
+    {
+        if (!in_array($operation, array('quote', 'claim', 'status', 'complete'), true)
+            || !preg_match('/^[a-zA-Z0-9\-]{1,64}$/D', $subscriptionId)) {
+            throw new \RuntimeException('Invalid renewal request.');
+        }
+        $parts = parse_url($this->getBaseUrl());
+        if (!is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https'
+            || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+            throw new \RuntimeException('Renewals require an HTTPS SuiteCRM connection.');
+        }
+        $lookup = $this->getMySubscriptionLookup($email);
+        $subscription = null;
+        foreach ($lookup['subscriptions'] as $candidate) {
+            if (($candidate['id'] ?? '') === $subscriptionId) {
+                $subscription = $candidate;
+                break;
+            }
+        }
+        if (!$subscription) {
+            throw new \RuntimeException('This subscription does not belong to your account.');
+        }
+        if (in_array($operation, array('quote', 'claim'), true)
+            && (($subscription['subscription_status'] ?? '') !== 'Pending'
+                || empty($subscription['rolled_over_from_id'])
+                || !is_numeric($subscription['amount_paid'] ?? null)
+                || (float) $subscription['amount_paid'] !== 0.0)) {
+            throw new \RuntimeException('This subscription is not eligible for online renewal.');
+        }
+
+        $payload = array(
+            'session' => $this->login(),
+            'operation' => $operation,
+            'subscription_id' => $subscriptionId,
+            'contact_id' => (string) $subscription['contact_id'],
+        );
+        foreach (array('attempt_id', 'transaction_id', 'expected_total', 'currency') as $key) {
+            if (array_key_exists($key, $details)) {
+                $payload[$key] = $details[$key];
+            }
+        }
+        $http = (new HttpFactory())->getHttp();
+        $response = $http->post(
+            $this->getBaseUrl() . '/index.php?entryPoint=crmeventRenewal',
+            json_encode($payload),
+            array('Content-Type' => 'application/json', 'Accept' => 'application/json')
+        );
+        $result = json_decode((string) $response->body, true);
+        if ($response->code < 200 || $response->code >= 300 || !is_array($result) || !empty($result['error'])) {
+            throw new \RuntimeException('The renewal service could not complete the request.');
+        }
+        return $result;
     }
 
     public function getMyRegistrationLookup(string $email): array
@@ -489,7 +582,7 @@ class SuiteCrmClient
         $packages = $this->getEntryList(
             'ev_Packages',
             "ev_packages.status = 'Active'",
-            array('id', 'name', 'description', 'status', 'minimum_programs')
+            array('id', 'name', 'description', 'status', 'minimum_programs', 'prorate_after_start')
         );
 
         $result = array();
@@ -520,7 +613,7 @@ class SuiteCrmClient
         $rows = $this->getEntryList(
             'ev_Packages',
             "ev_packages.id = '{$id}'{$statusFilter}",
-            array('id', 'name', 'description', 'status', 'minimum_programs', 'exclude_fees')
+            array('id', 'name', 'description', 'status', 'minimum_programs', 'exclude_fees', 'prorate_after_start')
         );
         if (empty($rows)) {
             throw new \RuntimeException('This package is not available.');
@@ -528,9 +621,15 @@ class SuiteCrmClient
 
         $package = $rows[0];
         $package['minimum_programs'] = max(0, (int) ($package['minimum_programs'] ?? 0));
+        $package['program_rule'] = $package['minimum_programs'] > 0;
+        $prorate = !$allowInactive && !empty($package['prorate_after_start']);
+        $package['prorated'] = false;
         $eventRows = $this->getPackageEventRows($id);
         if (empty($eventRows)) {
             throw new \RuntimeException('This package does not have any events configured.');
+        }
+        if (!array_filter($eventRows, static function (array $event): bool { return !empty($event['required']); })) {
+            throw new \RuntimeException('This package must contain at least one required event.');
         }
 
         $eventMaps = array();
@@ -557,6 +656,17 @@ class SuiteCrmClient
             }
 
             $eventRow['event'] = $map['event'] ?? array();
+            if ($prorate) {
+                $start = (string) ($eventRow['event']['date_start'] ?? '');
+                $date = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $start, new \DateTimeZone('UTC'));
+                if (!$date || $date->format('Y-m-d H:i:s') !== $start) {
+                    throw new \RuntimeException('An event in this package has an invalid start date.');
+                }
+                if ($date->getTimestamp() <= time()) {
+                    $package['prorated'] = true;
+                    continue;
+                }
+            }
             $eventRow['event_name'] = (string) ($eventRow['event_name'] ?? '') ?: (string) ($eventRow['event']['name'] ?? 'Event');
             $eventRow['venue_name'] = (string) ($map['venue_name'] ?? '');
             $eventRow['layout'] = $map['layout'] ?? array();
@@ -577,7 +687,10 @@ class SuiteCrmClient
                 $requiredIds[] = (string) $eventMap['event_id'];
             }
         }
-        if (empty($requiredIds)) {
+        if (empty($eventMaps)) {
+            throw new \RuntimeException('This package has no upcoming events.');
+        }
+        if (empty($requiredIds) && !$package['prorated']) {
             throw new \RuntimeException('This package must contain at least one available required event.');
         }
 
@@ -593,7 +706,9 @@ class SuiteCrmClient
                     }
                 }
             }
-            if (count($availableProgramIds) < $package['minimum_programs']) {
+            if ($prorate) {
+                $package['minimum_programs'] = min($package['minimum_programs'], count($availableProgramIds));
+            } elseif (count($availableProgramIds) < $package['minimum_programs']) {
                 throw new \RuntimeException(
                     'This package requires more distinct programs than are currently available.'
                 );
@@ -813,7 +928,7 @@ class SuiteCrmClient
         }
 
         $minimumPrograms = max(0, (int) ($package['minimum_programs'] ?? 0));
-        if ($minimumPrograms > 0) {
+        if (!empty($package['program_rule']) || $minimumPrograms > 0) {
             $selectedProgramIds = array();
             foreach ($selectedEventIds as $eventId) {
                 $programId = trim((string) ($availableEvents[$eventId]['program_id'] ?? ''));
@@ -881,6 +996,7 @@ class SuiteCrmClient
                     'ga_quantity' => $gaQuantities[$eventId] ?? 0,
                     'timeslot_start' => $payload['timeslots_by_event'][$eventId] ?? '',
                     'seat_ids' => $selectedSeatsByEvent[$eventId] ?? array(),
+                    'ticket_type_ids_by_seat' => $ticketTypesByEvent[$eventId] ?? array(),
                     'ticket_type_ids_by_seat_type' => $ticketTypesByEvent[$eventId] ?? array(),
                     'first_name' => $firstName,
                     'last_name' => $lastName,
@@ -1223,10 +1339,62 @@ class SuiteCrmClient
         throw new \RuntimeException('Select an available time slot for this event.');
     }
 
+    private function getTicketTypeSeatPrice(array $ticketType, string $seatType): ?float
+    {
+        $hasPriceMap = array_key_exists('seat_type_prices', $ticketType);
+        $prices = $hasPriceMap ? $ticketType['seat_type_prices'] : null;
+        $useLegacyPrice = !$hasPriceMap || $prices === null;
+        if (is_string($prices)) {
+            if (trim($prices) === '') {
+                $useLegacyPrice = true;
+            } else {
+                $decodedPrices = json_decode($prices);
+                if (json_last_error() !== JSON_ERROR_NONE || !is_object($decodedPrices)) {
+                    throw new \RuntimeException('The ticket type has invalid seat type prices.');
+                }
+                $prices = (array) $decodedPrices;
+            }
+        } elseif (is_object($prices)) {
+            $prices = (array) $prices;
+        } elseif ($prices !== null && !is_array($prices)) {
+            throw new \RuntimeException('The ticket type has invalid seat type prices.');
+        }
+
+        if (!$useLegacyPrice) {
+            if (!empty($prices) && array_keys($prices) === range(0, count($prices) - 1)) {
+                throw new \RuntimeException('The ticket type has invalid seat type prices.');
+            }
+            if (empty($prices)) {
+                return null;
+            }
+            foreach ($prices as $configuredPrice) {
+                if (!is_numeric($configuredPrice) || !is_finite((float) $configuredPrice) || (float) $configuredPrice < 0) {
+                    throw new \RuntimeException('The ticket type has invalid seat type prices.');
+                }
+            }
+            if (!array_key_exists($seatType, $prices)) {
+                return null;
+            }
+            $price = (float) $prices[$seatType];
+        } else {
+            $legacySeatType = trim((string) ($ticketType['seat_type'] ?? '')) ?: 'Standard';
+            if ($legacySeatType !== $seatType || !is_numeric($ticketType['price'] ?? null)) {
+                return null;
+            }
+            $price = (float) $ticketType['price'];
+        }
+
+        return is_finite($price) && $price >= 0 ? round($price, 2) : null;
+    }
+
     public function createPendingRegistration(array $payload): array
     {
         $eventId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($payload['event_id'] ?? ''));
         $seatIds = isset($payload['seat_ids']) && is_array($payload['seat_ids']) ? $payload['seat_ids'] : array();
+        $ticketTypeIdsBySeat = isset($payload['ticket_type_ids_by_seat'])
+            && is_array($payload['ticket_type_ids_by_seat'])
+            ? $payload['ticket_type_ids_by_seat']
+            : array();
         $ticketTypeIdsBySeatType = isset($payload['ticket_type_ids_by_seat_type'])
             && is_array($payload['ticket_type_ids_by_seat_type'])
             ? $payload['ticket_type_ids_by_seat_type']
@@ -1297,25 +1465,26 @@ class SuiteCrmClient
                 throw new \RuntimeException('Seat ' . $seatsById[$seatId]['name'] . ' is no longer available.');
             }
             $seatType = trim((string) ($seatsById[$seatId]['seat_type'] ?? '')) ?: 'Standard';
-            $ticketTypeId = preg_replace(
-                '/[^a-zA-Z0-9\-]/',
-                '',
-                (string) ($ticketTypeIdsBySeatType[$seatType] ?? '')
-            );
+            $rawTicketTypeId = array_key_exists($seatId, $ticketTypeIdsBySeat)
+                ? $ticketTypeIdsBySeat[$seatId]
+                : ($ticketTypeIdsBySeatType[$seatType] ?? '');
+            $ticketTypeId = is_scalar($rawTicketTypeId)
+                ? preg_replace('/[^a-zA-Z0-9\-]/', '', (string) $rawTicketTypeId)
+                : '';
             if ($ticketTypeId === '' || !isset($ticketTypesById[$ticketTypeId])) {
                 throw new \RuntimeException('No active ticket type is selected for ' . $seatType . ' seats.');
             }
 
             $ticketType = $ticketTypesById[$ticketTypeId];
-            $ticketSeatType = trim((string) ($ticketType['seat_type'] ?? '')) ?: 'Standard';
-            if ($seatType !== $ticketSeatType) {
+            $seatPrice = $this->getTicketTypeSeatPrice($ticketType, $seatType);
+            if ($seatPrice === null) {
                 throw new \RuntimeException('The selected ticket type does not match the seat type for seat ' . $seatId . '.');
             }
 
             $cleanSeatIds[] = $seatId;
             $selectedLabels[] = $seatsById[$seatId]['name'];
             $selectedTicketTypeMap[$seatId] = $ticketTypeId;
-            $selectedTicketPriceMap[$seatId] = round((float) ($ticketType['price'] ?? 0), 2);
+            $selectedTicketPriceMap[$seatId] = $seatPrice;
             $usedTicketTypeIds[$ticketTypeId] = true;
             $totalAmount += $selectedTicketPriceMap[$seatId];
         }
@@ -1699,13 +1868,15 @@ class SuiteCrmClient
         if (!$seat || ($seat['seat_status'] ?? '') !== 'Available') {
             throw new \RuntimeException('The selected replacement seat is no longer available.');
         }
-        if (!$ticketType || (trim((string) ($ticketType['seat_type'] ?? '')) ?: 'Standard')
-            !== (trim((string) ($seat['seat_type'] ?? '')) ?: 'Standard')) {
+        $targetSeatType = trim((string) ($seat['seat_type'] ?? '')) ?: 'Standard';
+        $newPrice = $ticketType
+            ? $this->getTicketTypeSeatPrice($ticketType, $targetSeatType)
+            : null;
+        if ($newPrice === null) {
             throw new \RuntimeException('The selected ticket type does not match the replacement seat type.');
         }
 
         $oldPrice = (float) $sourceTicket['price'];
-        $newPrice = round((float) ($ticketType['price'] ?? 0), 2);
         if (!is_finite($newPrice) || $newPrice < 0) {
             throw new \RuntimeException('The replacement ticket price is invalid.');
         }

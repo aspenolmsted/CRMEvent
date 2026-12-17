@@ -108,18 +108,21 @@ class CRMEventPackageRollover
     /** Cheapest active package ticket type per seat type for an event. */
     private static function ticketTypes(string $eventId): array
     {
+        require_once 'modules/ev_TicketTypes/CRMEventTicketTypePricing.php';
         $db = DBManagerFactory::getInstance();
         $eid = $db->quote($eventId);
         $res = $db->query("
-            SELECT id, price, seat_type FROM ev_ticket_types
-            WHERE event_id = '{$eid}' AND status = 'Active' AND deleted = 0 AND available_package = 1
-            ORDER BY price ASC
+            SELECT tt.id, tt.price, tt.seat_type, tt.seat_type_prices FROM ev_ticket_types tt
+            INNER JOIN ev_event_ticket_types ett ON ett.ticket_type_id = tt.id AND ett.deleted = 0
+            WHERE ett.event_id = '{$eid}' AND tt.status = 'Active' AND tt.deleted = 0 AND tt.available_package = 1
+            ORDER BY tt.price ASC
         ");
         $types = array();
         while ($res && ($row = $db->fetchByAssoc($res))) {
-            $seatType = trim((string) $row['seat_type']) ?: 'Standard';
-            if (!isset($types[$seatType])) {
-                $types[$seatType] = array('id' => (string) $row['id'], 'price' => round((float) $row['price'], 2));
+            foreach (CRMEventTicketTypePricing::prices($row) as $seatType => $price) {
+                if (!isset($types[$seatType]) || $price < $types[$seatType]['price']) {
+                    $types[$seatType] = array('id' => (string) $row['id'], 'price' => round($price, 2));
+                }
             }
         }
         return $types;
@@ -138,6 +141,32 @@ class CRMEventPackageRollover
             }
         }
         return $keys;
+    }
+
+    private static function sourcePrograms(string $subscriptionId): array
+    {
+        $db = DBManagerFactory::getInstance();
+        $id = $db->quote($subscriptionId);
+        $result = $db->query("
+            SELECT DISTINCT event_id FROM ev_registrations
+            WHERE package_subscription_id = '{$id}' AND deleted = 0
+              AND registration_status NOT IN ('Cancelled','Failed','Returned','Exchanged')
+        ");
+        if (!$result) {
+            throw new RuntimeException('Unable to load source subscription events.');
+        }
+        $programs = array();
+        while ($row = $db->fetchByAssoc($result)) {
+            $event = BeanFactory::getBean('FP_events', (string) $row['event_id']);
+            if (!$event || empty($event->id) || !empty($event->deleted) || !$event->ACLAccess('view')) {
+                throw new RuntimeException('A source subscription event is unavailable.');
+            }
+            $programId = trim((string) ($event->program_id_c ?? ''));
+            if ($programId !== '') {
+                $programs[$programId] = true;
+            }
+        }
+        return $programs;
     }
 
     /**
@@ -233,16 +262,7 @@ class CRMEventPackageRollover
         }
 
         // Optional events are carried over only when the subscriber attended that program before.
-        $programs = array();
-        $progRes = $db->query("
-            SELECT DISTINCT c.program_id_c FROM ev_registrations r
-            JOIN fp_events_cstm c ON c.id_c = r.event_id
-            WHERE r.package_subscription_id = '" . $db->quote((string) $source->id) . "' AND r.deleted = 0
-              AND r.registration_status NOT IN ('Cancelled','Failed','Returned','Exchanged')
-        ");
-        while ($progRes && ($p = $db->fetchByAssoc($progRes))) {
-            $programs[(string) $p['program_id_c']] = true;
-        }
+        $programs = self::sourcePrograms((string) $source->id);
 
         $plans = array();
         foreach ($targetEvents as $eventId => $required) {
@@ -395,6 +415,14 @@ class CRMEventPackageRollover
                     throw new RuntimeException('not accessible');
                 }
                 $sid = $db->quote((string) $row['id']);
+                $claim = $db->query("
+                    UPDATE ev_package_subscriptions SET subscription_status = 'RenewalReleasing'
+                    WHERE id = '{$sid}' AND deleted = 0 AND subscription_status = 'Pending'
+                      AND rolled_over_from_id IS NOT NULL AND rolled_over_from_id <> ''
+                ", true);
+                if ($db->getAffectedRowCount($claim) !== 1) {
+                    throw new RuntimeException('renewal is no longer available for release');
+                }
                 $regRes = $db->query("
                     SELECT id FROM ev_registrations
                     WHERE package_subscription_id = '{$sid}' AND deleted = 0

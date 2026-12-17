@@ -111,6 +111,32 @@ if ('VIEW_NAME' === 'EditView') {
 PHP;
                 $inPhp = true;
             }
+            if ($view === 'EditView' && strpos($contents, 'CRMEvent event program field') === false) {
+                $addition .= ($inPhp ? "\n" : "\n<?php\n") . <<<'PHP'
+// CRMEvent event program field
+$crmeventPanels = &$viewdefs['FP_events']['EditView']['panels'];
+if (!is_array($crmeventPanels)) {
+    $crmeventPanels = array();
+}
+if (empty($crmeventPanels)) {
+    $crmeventPanels['default'] = array();
+}
+$crmeventValues = array();
+array_walk_recursive($crmeventPanels, static function ($value) use (&$crmeventValues) {
+    $crmeventValues[] = $value;
+});
+if (!in_array('program_name_c', $crmeventValues, true)) {
+    foreach ($crmeventPanels as &$crmeventPanel) {
+        if (is_array($crmeventPanel)) {
+            $crmeventPanel[] = array('program_name_c');
+            break;
+        }
+    }
+    unset($crmeventPanel);
+}
+unset($crmeventPanels, $crmeventValues);
+PHP;
+            }
             if ($addition === '' && $contents === $original) {
                 continue;
             }

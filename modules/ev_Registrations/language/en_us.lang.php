@@ -20,6 +20,7 @@ $mod_strings = [
     'LBL_DONATION_AMOUNT' => 'Donations Retained',
     'LBL_TICKET_ACTION_DATA' => 'Pending Ticket Action Data',
     'LBL_TICKET_ACTION_HISTORY' => 'Ticket Return / Exchange History',
+    'LBL_RETURN_TICKETS' => 'Return Tickets',
     'LBL_TICKET_PAGES' => 'Ticket Pages',
     'LBL_TICKET_ID' => 'Ticket ID',
     'LBL_TICKET_BARCODE' => 'Ticket QR Code',

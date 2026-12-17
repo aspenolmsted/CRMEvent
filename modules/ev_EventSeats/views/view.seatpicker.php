@@ -15,6 +15,7 @@ class ev_EventSeatsViewSeatpicker extends SugarView
         $eventId = $_REQUEST['event_id'] ?? '';
         $returnMode = ($_REQUEST['return_mode'] ?? '') === 'package' ? 'package' : 'registration';
         $subscriptionId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($_REQUEST['subscription_id'] ?? ''));
+        $registrationId = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($_REQUEST['registration_id'] ?? ''));
         $event = BeanFactory::getBean('FP_events', $eventId);
         if (!$event || empty($event->id)) {
             echo '<div class="alert alert-warning" style="padding:15px;">Please select an Event first before opening the visual seat picker.</div>';
@@ -34,6 +35,18 @@ class ev_EventSeatsViewSeatpicker extends SugarView
         $seats = [];
         while ($row = $db->fetchByAssoc($res)) {
             $seats[] = $row;
+        }
+        if ($returnMode === 'registration' && $registrationId !== '') {
+            $registration = BeanFactory::getBean('ev_Registrations', $registrationId);
+            if ($registration && !empty($registration->id) && $registration->ACLAccess('edit')
+                && (string) $registration->event_id === (string) $event->id) {
+                foreach ($seats as &$seat) {
+                    if ((string) ($seat['registration_id'] ?? '') === $registrationId) {
+                        $seat['seat_status'] = 'Available';
+                    }
+                }
+                unset($seat);
+            }
         }
         if ($subscriptionId !== '') {
             $sid = $db->quote($subscriptionId);
@@ -69,6 +82,10 @@ class ev_EventSeatsViewSeatpicker extends SugarView
         ?>
 <div style="padding: 15px; font-family: Arial, sans-serif;">
     <h3 style="margin-top: 0;">Select Seats for: <?php echo $eventName; ?></h3>
+    <p><label for="picker_ticket_type">Ticket type for new seats: </label>
+        <select id="picker_ticket_type"><option value="">-- Select a ticket type --</option></select>
+        <span id="picker_ticket_status" role="status"></span>
+    </p>
     <div style="margin-bottom: 10px; display: flex; gap: 15px; font-size: 13px; align-items: center;">
         <span><strong style="color: #10b981;">&#9679;</strong> Available</span>
         <span><strong style="color: #2563eb;">&#9679;</strong> Selected</span>
@@ -116,6 +133,10 @@ class ev_EventSeatsViewSeatpicker extends SugarView
     var circleMap = {};
     var returnMode = document.getElementById('picker_return_mode').value;
     var pickerEventId = document.getElementById('picker_event_id').value;
+    var typeSelect = document.getElementById('picker_ticket_type');
+    var ticketTypes = {};
+    var typeSignature = '';
+    var typeTouched = false;
 
     if (window.opener && !window.opener.closed) {
         var doc = window.opener.document;
@@ -123,7 +144,9 @@ class ev_EventSeatsViewSeatpicker extends SugarView
         var singleIdEl = doc.getElementById('event_seat_id') || (doc.forms['EditView'] && doc.forms['EditView'].event_seat_id);
         var preIds = [];
         if (existingCsvEl && existingCsvEl.value) {
-            preIds = existingCsvEl.value.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+            try { preIds = JSON.parse(existingCsvEl.value); } catch (e) { preIds = existingCsvEl.value.split(','); }
+            if (!Array.isArray(preIds)) preIds = [];
+            preIds = preIds.map(function(s) { return String(s).trim(); }).filter(Boolean);
         } else if (singleIdEl && singleIdEl.value) {
             preIds = [singleIdEl.value.trim()];
         }
@@ -136,24 +159,99 @@ class ev_EventSeatsViewSeatpicker extends SugarView
         preIds.forEach(function(pid) {
             var match = seats.find(function(st) { return st.id === pid; });
             if (match && match.seat_status === 'Available') {
-                selectedSeats.push({ id: match.id, name: match.name });
+                var existing = { id: match.id, name: match.name, seat_type: match.seat_type || 'Standard' };
+                if (returnMode === 'package' && typeof window.opener.getPackageSeatTicket === 'function') {
+                    existing.ticketTypeId = window.opener.getPackageSeatTicket(pickerEventId, match.id) || '';
+                } else if (returnMode === 'registration' && typeof window.opener.getRegistrationSeatTicket === 'function') {
+                    existing.ticketTypeId = window.opener.getRegistrationSeatTicket(match.id) || '';
+                }
+                selectedSeats.push(existing);
             }
         });
     }
+
+    function openerActiveTicket() {
+        if (!window.opener || window.opener.closed) return null;
+        if (returnMode === 'package') {
+            return typeof window.opener.getPackageActiveTicket === 'function'
+                ? window.opener.getPackageActiveTicket(pickerEventId) : null;
+        }
+        return typeof window.opener.getRegistrationActiveTicket === 'function'
+            ? window.opener.getRegistrationActiveTicket() : null;
+    }
+
+    function refreshTicketTypes() {
+        var opener = window.opener;
+        var types = {};
+        if (opener && !opener.closed) {
+            if (returnMode === 'package' && typeof opener.getPackageTicketTypes === 'function') {
+                types = opener.getPackageTicketTypes(pickerEventId) || {};
+            } else if (returnMode === 'registration' && typeof opener.getRegistrationTicketTypes === 'function') {
+                types = opener.getRegistrationTicketTypes(pickerEventId) || {};
+            }
+        }
+        var signature = JSON.stringify(types);
+        if (signature === typeSignature) return;
+        typeSignature = signature;
+        var previous = typeSelect.value;
+        var initial = !typeTouched && openerActiveTicket();
+        ticketTypes = types;
+        typeSelect.replaceChildren(new Option('-- Select a ticket type --', ''));
+        Object.keys(types).forEach(function (id) {
+            var type = types[id];
+            if (!type || !type.id || !type.seat_type_prices) return;
+            var prices = Object.keys(type.seat_type_prices).filter(function (seatType) {
+                var price = type.seat_type_prices[seatType];
+                return typeof price === 'number' && isFinite(price) && price >= 0;
+            }).map(function (seatType) {
+                return seatType + ': $' + type.seat_type_prices[seatType].toFixed(2);
+            });
+            typeSelect.add(new Option(type.name + ' (' + (prices.join(', ') || 'no seats available') + ')', type.id));
+        });
+        var desired = previous || (initial && initial.id) || '';
+        typeSelect.value = Object.prototype.hasOwnProperty.call(types, desired) ? desired : '';
+        document.getElementById('picker_ticket_status').textContent = Object.keys(types).length
+            ? '' : ' No ticket types available. Check the event selection in the original window.';
+        updateSummary();
+    }
+
+    function activeTicket() {
+        return ticketTypes[typeSelect.value] || null;
+    }
+
+    function compatible(seat) {
+        var active = activeTicket();
+        var seatType = seat.seat_type || 'Standard';
+        var price = active && active.seat_type_prices && active.seat_type_prices[seatType];
+        return !!(active && active.seat_type_prices
+            && Object.prototype.hasOwnProperty.call(active.seat_type_prices, seatType)
+            && typeof price === 'number' && isFinite(price) && price >= 0);
+    }
+
+    typeSelect.addEventListener('change', function () {
+        typeTouched = true;
+        updateSummary();
+    });
 
     function updateSummary() {
         var summaryEl = document.getElementById('selectionSummary');
         if (selectedSeats.length === 0) {
             summaryEl.textContent = 'Selected (0): None — click one or more green seats below';
         } else {
-            var names = selectedSeats.map(function(s) { return s.name; }).join(', ');
+            var names = selectedSeats.map(function(s) {
+                var type = ticketTypes[s.ticketTypeId];
+                return s.name + (type ? ' (' + type.name + ')' : '');
+            }).join(', ');
             summaryEl.textContent = 'Selected (' + selectedSeats.length + '): ' + names;
         }
 
         Object.keys(circleMap).forEach(function(seatId) {
             var isSel = selectedSeats.some(function(s) { return s.id === seatId; });
-            circleMap[seatId].setAttribute('fill', isSel ? '#2563eb' : '#10b981');
-            circleMap[seatId].setAttribute('r', isSel ? 12 : 10);
+            var item = circleMap[seatId];
+            var allowed = compatible(item.seat);
+            item.circle.setAttribute('fill', isSel ? '#2563eb' : (allowed ? '#10b981' : '#94a3b8'));
+            item.circle.setAttribute('r', isSel ? 12 : 10);
+            item.group.style.cursor = isSel || allowed ? 'pointer' : 'not-allowed';
         });
     }
 
@@ -243,13 +341,19 @@ class ev_EventSeatsViewSeatpicker extends SugarView
         g.appendChild(title);
 
         if (isAvail) {
-            circleMap[seat.id] = circle;
+            circleMap[seat.id] = { circle: circle, group: g, seat: seat };
             g.addEventListener('click', function() {
                 var existingIdx = selectedSeats.findIndex(function(s) { return s.id === seat.id; });
                 if (existingIdx >= 0) {
                     selectedSeats.splice(existingIdx, 1);
                 } else {
-                    selectedSeats.push({ id: seat.id, name: seat.name });
+                    var active = activeTicket();
+                    var seatType = seat.seat_type || 'Standard';
+                    if (!compatible(seat)) {
+                        alert('Select a ticket type compatible with this seat before adding it.');
+                        return;
+                    }
+                    selectedSeats.push({ id: seat.id, name: seat.name, seat_type: seatType, ticketTypeId: active.id, ticket_type_id: active.id, price: active.seat_type_prices[seatType] });
                 }
                 updateSummary();
             });
@@ -264,46 +368,33 @@ class ev_EventSeatsViewSeatpicker extends SugarView
     };
 
     window.confirmSelectedSeats = function() {
-        if (selectedSeats.length === 0 && returnMode !== 'package') {
-            alert('Please click at least one green seat on the map.');
-            return;
-        }
         if (window.opener && !window.opener.closed) {
-            if (returnMode === 'package' && typeof window.opener.setPackageEventSeats === 'function') {
-                window.opener.setPackageEventSeats(pickerEventId, selectedSeats);
+            if (returnMode === 'package') {
+                if (typeof window.opener.setPackageEventSeats === 'function') {
+                    window.opener.setPackageEventSeats(pickerEventId, selectedSeats);
+                    window.close();
+                } else {
+                    alert('The original package window cannot accept seats. Reload it and try again.');
+                }
+                return;
+            }
+            if (typeof window.opener.setRegistrationEventSeats === 'function') {
+                var form = window.opener.document.forms['EditView'];
+                if (form && form.event_id && form.event_id.value !== pickerEventId) {
+                    alert('The event changed in the original window. Reopen the seat picker.');
+                    return;
+                }
+                window.opener.setRegistrationEventSeats(selectedSeats);
                 window.close();
                 return;
             }
-            var doc = window.opener.document;
-            var form = doc.forms['EditView'];
-            var idField = doc.getElementById('event_seat_id') || (form && form.event_seat_id);
-            var nameField = doc.getElementById('event_seat_name') || (form && form.event_seat_name);
-            var summaryField = doc.getElementById('assigned_seats_summary') || (form && form.assigned_seats_summary);
-            var qtyField = doc.getElementById('quantity') || (form && form.quantity);
-            var csvField = doc.getElementById('selected_seat_ids') || (form && form.selected_seat_ids);
-
-            var allNames = selectedSeats.map(function(s) { return s.name; }).join(', ');
-            if (idField) idField.value = selectedSeats[0].id;
-            if (nameField) nameField.value = selectedSeats[0].name;
-            if (summaryField) summaryField.value = allNames;
-            if (qtyField) qtyField.value = selectedSeats.length;
-
-            if (!csvField && form) {
-                csvField = doc.createElement('input');
-                csvField.type = 'hidden';
-                csvField.name = 'selected_seat_ids';
-                csvField.id = 'selected_seat_ids';
-                form.appendChild(csvField);
-            }
-            if (csvField) {
-                csvField.value = selectedSeats.map(function(s) { return s.id; }).join(',');
-            }
-
-            window.close();
+            alert('The original registration window cannot accept seats. Reload it and try again.');
         }
     };
 
     updateSummary();
+    refreshTicketTypes();
+    window.setInterval(refreshTicketTypes, 500);
 })();
 </script>
         <?php

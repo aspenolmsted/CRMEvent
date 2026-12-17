@@ -1,0 +1,55 @@
+<?php
+/**
+ * Copyright (C) 2026 Alliance.biz.
+ * Licensed under the GNU General Public License version 2 or later.
+ */
+
+defined('ABSPATH') || exit;
+
+use Alliance\CrmEvent\Compat\Route;
+use Alliance\CrmEvent\Compat\Text;
+?>
+<div class="com-crmevent-packages container my-4">
+    <h1 class="h3 mb-3"><?php echo esc_html(Text::_('COM_CRMEVENT_PACKAGES')); ?></h1>
+    <?php if (empty($this->packages)) : ?>
+        <div class="alert alert-info"><?php echo esc_html(Text::_('COM_CRMEVENT_NO_PACKAGES')); ?></div>
+    <?php else : ?>
+        <div class="row g-3">
+            <?php foreach ($this->packages as $crmeventPackage) : ?>
+                <div class="col-md-6 col-xl-4">
+                    <article class="card h-100 shadow-sm">
+                        <div class="card-body d-flex flex-column">
+                            <h2 class="h5"><?php echo esc_html((string) ($crmeventPackage['name'] ?? '')); ?></h2>
+                            <?php if (!empty($crmeventPackage['description'])) : ?>
+                                <p class="text-muted"><?php echo nl2br(esc_html((string) $crmeventPackage['description'])); ?></p>
+                            <?php endif; ?>
+                            <?php if (!empty($crmeventPackage['prorate_after_start'])) : ?>
+                                <p class="small"><?php echo esc_html(Text::_('COM_CRMEVENT_PACKAGE_PRORATION_INFO')); ?></p>
+                            <?php endif; ?>
+                            <?php if (empty($crmeventPackage['prorate_after_start']) && (int) ($crmeventPackage['minimum_programs'] ?? 0) > 0) : ?>
+                                <p class="small mb-2">
+                                    <?php echo esc_html(Text::sprintf(
+                                        'COM_CRMEVENT_PACKAGE_PROGRAM_RULE',
+                                        (int) $crmeventPackage['minimum_programs']
+                                    )); ?>
+                                </p>
+                            <?php endif; ?>
+                            <ul class="small ps-3 mb-3">
+                                <?php foreach (($crmeventPackage['events'] ?? array()) as $crmeventEvent) : ?>
+                                    <li>
+                                        <?php echo esc_html((string) ($crmeventEvent['event_name'] ?? $crmeventEvent['event_id'])); ?>
+                                        <?php echo !empty($crmeventEvent['required']) ? '(' . esc_html(Text::_('COM_CRMEVENT_REQUIRED')) . ')' : '(' . esc_html(Text::_('COM_CRMEVENT_OPTIONAL')) . ')'; ?>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                            <a class="btn btn-primary mt-auto"
+                               href="<?php echo esc_url(Route::_('index.php?option=com_crmevent&view=package&package_id=' . urlencode((string) $crmeventPackage['id']))); ?>">
+                                <?php echo esc_html(Text::_('COM_CRMEVENT_VIEW_PACKAGE')); ?>
+                            </a>
+                        </div>
+                    </article>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+</div>

@@ -41,6 +41,9 @@ try {
             if (($panels['custom'][1][0]['label'] ?? '') !== 'Existing label') {
                 throw new RuntimeException('An existing event field customization was lost.');
             }
+            if (count(array_keys($values, 'program_name_c', true)) !== 1) {
+                throw new RuntimeException('Program is missing or duplicated in the Event edit layout.');
+            }
         }
     }
 
@@ -84,6 +87,22 @@ try {
     require $edit;
     if (!in_array(['description'], $viewdefs['FP_events']['EditView']['panels']['custom'], true)) {
         throw new RuntimeException('Upgrade removed a later layout customization.');
+    }
+    $values = [];
+    array_walk_recursive($viewdefs['FP_events']['EditView']['panels'], static function ($value) use (&$values) { $values[] = $value; });
+    if (count(array_keys($values, 'program_name_c', true)) !== 1) {
+        throw new RuntimeException('Upgrade did not add the Event Program field exactly once.');
+    }
+
+    file_put_contents($edit, '<?php $viewdefs["FP_events"]["EditView"]["panels"]["custom"] = [[["name" => "program_name_c", "label" => "My program"]]];');
+    CRMEventEventLayoutInstaller::install();
+    $viewdefs = [];
+    require $edit;
+    $values = [];
+    array_walk_recursive($viewdefs['FP_events']['EditView']['panels'], static function ($value) use (&$values) { $values[] = $value; });
+    if (count(array_keys($values, 'program_name_c', true)) !== 1
+        || $viewdefs['FP_events']['EditView']['panels']['custom'][0][0]['label'] !== 'My program') {
+        throw new RuntimeException('An existing Program field was duplicated or changed.');
     }
 
     $mod_strings = [];

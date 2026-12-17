@@ -23,7 +23,10 @@ use Joomla\CMS\Router\Route;
                             <?php if (!empty($package['description'])) : ?>
                                 <p class="text-muted"><?php echo nl2br(htmlspecialchars((string) $package['description'], ENT_QUOTES, 'UTF-8')); ?></p>
                             <?php endif; ?>
-                            <?php if ((int) ($package['minimum_programs'] ?? 0) > 0) : ?>
+                            <?php if (!empty($package['prorate_after_start'])) : ?>
+                                <p class="small"><?php echo Text::_('COM_CRMEVENT_PACKAGE_PRORATION_INFO'); ?></p>
+                            <?php endif; ?>
+                            <?php if (empty($package['prorate_after_start']) && (int) ($package['minimum_programs'] ?? 0) > 0) : ?>
                                 <p class="small mb-2">
                                     <?php echo Text::sprintf(
                                         'COM_CRMEVENT_PACKAGE_PROGRAM_RULE',

@@ -7,6 +7,17 @@ class ACLController
     public static function checkAccess($module, $action, $owner) { return true; }
 }
 
+class DBManagerFactory
+{
+    public static function getInstance() {
+        return new class {
+            public function quote($value) { return addslashes($value); }
+            public function query($sql) { return (object) ['rows' => [['id' => 'link-1']]]; }
+            public function fetchByAssoc($result) { return array_shift($result->rows) ?: false; }
+        };
+    }
+}
+
 class BeanFactory
 {
     public static $excluded = false;

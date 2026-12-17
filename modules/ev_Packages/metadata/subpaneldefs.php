@@ -14,6 +14,7 @@ $layout_defs['ev_Packages'] = [
             'title_key' => 'LBL_PACKAGE_EVENTS',
             'get_subpanel_data' => 'ev_package_events',
             'top_buttons' => [
+                ['widget_class' => 'SubPanelTopAssignPackageEvents'],
                 ['widget_class' => 'SubPanelTopCreateButton'],
             ],
         ],

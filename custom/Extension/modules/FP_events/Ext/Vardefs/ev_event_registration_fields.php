@@ -54,6 +54,7 @@ $dictionary['FP_events']['fields']['venue_name_c'] = [
     'len' => '255',
     'source' => 'non-db',
     'studio' => 'visible',
+    'massupdate' => true,
 ];
 
 $dictionary['FP_events']['fields']['ev_venues'] = [
@@ -112,12 +113,14 @@ $dictionary['FP_events']['fields']['timeslot_enabled_c'] = [
     'type' => 'bool',
     'default' => 0,
     'studio' => 'visible',
+    'massupdate' => true,
 ];
 
 $dictionary['FP_events']['fields']['timeslot_start_c'] = [
     'name' => 'timeslot_start_c',
     'vname' => 'LBL_TIMESLOT_DAILY_START',
     'type' => 'time',
+    'custom_type' => 'crmeventtime',
     'dbType' => 'varchar',
     'len' => 8,
     'comment' => '24-hour system-time input in HH:MM or HH:MM:SS format.',
@@ -128,6 +131,7 @@ $dictionary['FP_events']['fields']['timeslot_end_c'] = [
     'name' => 'timeslot_end_c',
     'vname' => 'LBL_TIMESLOT_DAILY_END',
     'type' => 'time',
+    'custom_type' => 'crmeventtime',
     'dbType' => 'varchar',
     'len' => 8,
     'comment' => '24-hour system-time input in HH:MM or HH:MM:SS format.',
@@ -141,6 +145,7 @@ $dictionary['FP_events']['fields']['timeslot_interval_c'] = [
     'len' => 11,
     'default' => 0,
     'studio' => 'visible',
+    'massupdate' => true,
 ];
 
 $dictionary['FP_events']['fields']['timeslot_capacity_c'] = [
@@ -150,6 +155,7 @@ $dictionary['FP_events']['fields']['timeslot_capacity_c'] = [
     'len' => 11,
     'default' => 0,
     'studio' => 'visible',
+    'massupdate' => true,
 ];
 
 $dictionary['FP_events']['fields']['virtual_meeting_url_c'] = [
@@ -164,6 +170,14 @@ $dictionary['FP_events']['fields']['ev_ticket_types'] = [
     'name' => 'ev_ticket_types',
     'type' => 'link',
     'relationship' => 'fp_events_ev_ticket_types',
+    'source' => 'non-db',
+    'vname' => 'LBL_EV_TICKET_TYPES',
+];
+
+$dictionary['FP_events']['fields']['ev_event_ticket_types'] = [
+    'name' => 'ev_event_ticket_types',
+    'type' => 'link',
+    'relationship' => 'fp_events_ev_event_ticket_types',
     'source' => 'non-db',
     'vname' => 'LBL_EV_TICKET_TYPES',
 ];

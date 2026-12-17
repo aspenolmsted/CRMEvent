@@ -83,11 +83,8 @@ class ev_RegistrationsHooks
             }
         }
 
-        // 2. Recalculate ticket quantities from the ticket type assigned to each event seat
         if (!empty($bean->event_id)) {
-            $this->recalculateTicketTypeQuantities($db, (string) $bean->event_id);
-
-            // 3. Recalculate event capacity and link the Contact subpanel
+            // Recalculate event capacity and link the Contact subpanel
             $this->recalculateEventRemaining($db, (string) $bean->event_id);
 
             if ($isConfirmed && !empty($bean->contact_id)) {
@@ -114,60 +111,7 @@ class ev_RegistrationsHooks
         ");
 
         if (!empty($bean->event_id)) {
-            $this->recalculateTicketTypeQuantities($db, (string) $bean->event_id);
             $this->recalculateEventRemaining($db, (string) $bean->event_id);
-        }
-    }
-
-    private function recalculateTicketTypeQuantities($db, string $rawEventId): void
-    {
-        $eventId = $db->quote($rawEventId);
-        $soldRes = $db->query("
-            SELECT
-                tt.id,
-                COUNT(
-                    CASE
-                        WHEN es.registration_id <> ''
-                         AND r.id IS NOT NULL
-                         AND r.registration_status NOT IN ('Cancelled', 'Failed', 'Returned', 'Exchanged')
-                         AND COALESCE(NULLIF(es.ticket_type_id, ''), r.ticket_type_id) = tt.id
-                        THEN es.id
-                    END
-                )
-                + COALESCE((
-                    SELECT SUM(r2.quantity)
-                    FROM ev_registrations r2
-                    WHERE r2.event_id = tt.event_id
-                      AND r2.ticket_type_id = tt.id
-                      AND r2.registration_status NOT IN ('Cancelled', 'Failed', 'Returned', 'Exchanged')
-                      AND r2.deleted = 0
-                      AND (
-                          r2.selected_seat_ids IS NULL
-                          OR TRIM(r2.selected_seat_ids) = ''
-                          OR TRIM(r2.selected_seat_ids) = '[]'
-                      )
-                ), 0) AS total_sold
-            FROM ev_ticket_types tt
-            LEFT JOIN ev_event_seats es
-                ON es.event_id = tt.event_id
-               AND es.deleted = 0
-            LEFT JOIN ev_registrations r
-                ON r.id = es.registration_id
-               AND r.deleted = 0
-            WHERE tt.event_id = '{$eventId}'
-              AND tt.deleted = 0
-            GROUP BY tt.id
-        ");
-
-        while ($soldRes && ($soldRow = $db->fetchByAssoc($soldRes))) {
-            $ticketTypeId = $db->quote((string) $soldRow['id']);
-            $totalSold = (int) $soldRow['total_sold'];
-            $db->query("
-                UPDATE ev_ticket_types
-                SET quantity_sold = {$totalSold}
-                WHERE id = '{$ticketTypeId}'
-                  AND deleted = 0
-            ");
         }
     }
 

@@ -43,6 +43,10 @@ $mod_strings = [
     'LBL_PAYMENT_GATEWAY' => 'Payment Gateway',
     'LBL_SELECTED_EVENTS' => 'Selected Event IDs',
     'LBL_ROLLED_OVER_FROM' => 'Rolled Over From',
+    'LBL_RENEWAL_ATTEMPT_ID' => 'Renewal Attempt',
+    'LBL_RENEWAL_CURRENCY' => 'Renewal Currency',
     'LBL_REGISTRATIONS' => 'Event Registrations',
+    'LBL_RETURN_TICKETS' => 'Return Package',
+    'LBL_RETURN_HISTORY' => 'Staff Return History',
     'LBL_GROUPTAB_CRMEVENT' => 'CRMEvent',
 ];

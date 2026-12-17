@@ -11,6 +11,7 @@ $viewdefs['ev_Packages']['EditView'] = [
         'default' => [
             ['name', 'status'],
             ['minimum_programs', 'exclude_fees'],
+            ['prorate_after_start'],
             ['description'],
             ['assigned_user_name'],
         ],

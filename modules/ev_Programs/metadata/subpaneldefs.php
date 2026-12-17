@@ -15,7 +15,7 @@ $layout_defs['ev_Programs'] = [
             'title_key' => 'LBL_EVENTS',
             'get_subpanel_data' => 'fp_events',
             'top_buttons' => [
-                ['widget_class' => 'SubPanelTopCreateButton'],
+                ['widget_class' => 'SubPanelTopCreateProgramEvent'],
                 ['widget_class' => 'SubPanelTopCreateEventSeries'],
             ],
         ],

@@ -1,13 +1,13 @@
 <?php
 
-$layout_defs['FP_events']['subpanel_setup']['ev_ticket_types'] = [
+$layout_defs['FP_events']['subpanel_setup']['ev_event_ticket_types'] = [
     'order' => 10,
-    'module' => 'ev_TicketTypes',
+    'module' => 'ev_EventTicketTypes',
     'subpanel_name' => 'default',
     'sort_order' => 'asc',
     'sort_by' => 'name',
     'title_key' => 'LBL_EV_TICKET_TYPES_SUBPANEL_TITLE',
-    'get_subpanel_data' => 'ev_ticket_types',
+    'get_subpanel_data' => 'ev_event_ticket_types',
     'top_buttons' => [
         ['widget_class' => 'SubPanelTopCreateButton'],
     ],

@@ -26,11 +26,6 @@ $popupMeta = [
             'link' => true,
             'default' => true,
         ],
-        'EVENT_NAME' => [
-            'width' => '30%',
-            'label' => 'LBL_EVENT_NAME',
-            'default' => true,
-        ],
         'PRICE' => [
             'width' => '20%',
             'label' => 'LBL_PRICE',

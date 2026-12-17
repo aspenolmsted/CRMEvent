@@ -9,12 +9,26 @@ $viewdefs['ev_Registrations']['DetailView'] = [
                 [
                     'customCode' => '<input type="button" class="button" value="{$APP.LBL_PRINT_AS_PDF}" onclick="showPopup(\'pdf\');" /> <input type="button" class="button" value="{$MOD.LBL_EMAIL_PDF}" onclick="showPopup(\'emailpdf\');" />',
                 ],
+                [
+                    'customCode' => '<input type="button" class="button" value="{$MOD.LBL_RETURN_TICKETS}" onclick="location.href=\'index.php?module=ev_Registrations&action=ReturnTickets&record=\' + encodeURIComponent(document.forms[\'DetailView\'].record.value);" />',
+                ],
             ],
         ],
         'maxColumns' => '2',
         'widths' => [
             ['label' => '10', 'field' => '30'],
             ['label' => '10', 'field' => '30'],
+        ],
+    ],
+    'recordActions' => [
+        'actions' => [
+            'crmevent-return-tickets' => [
+                'key' => 'crmevent-return-tickets',
+                'labelKey' => 'LBL_RETURN_TICKETS',
+                'asyncProcess' => true,
+                'modes' => ['detail'],
+                'acl' => ['edit'],
+            ],
         ],
     ],
     'panels' => [

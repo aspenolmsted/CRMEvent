@@ -56,12 +56,17 @@ namespace {
                 if (!isset($rows[$module])) {
                     throw new \RuntimeException('Unexpected module: ' . $module);
                 }
-                $row = $rows[$module];
-                $fields = [];
-                foreach ($row as $name => $value) {
-                    $fields[$name] = ['name' => $name, 'value' => $value];
+                $moduleRows = $rows[$module];
+                $moduleRows = $moduleRows === [] || isset($moduleRows[0]) ? $moduleRows : [$moduleRows];
+                $entries = [];
+                foreach ($moduleRows as $row) {
+                    $fields = [];
+                    foreach ($row as $name => $value) {
+                        $fields[$name] = ['name' => $name, 'value' => $value];
+                    }
+                    $entries[] = ['id' => $row['id'], 'name_value_list' => $fields];
                 }
-                $response = ['entry_list' => [['id' => $row['id'], 'name_value_list' => $fields]]];
+                $response = ['entry_list' => $entries];
             } else {
                 throw new \RuntimeException('Unexpected API method: ' . $data['method']);
             }
@@ -125,6 +130,32 @@ namespace {
 
     class JoomlaPackageClient extends \Alliance\Component\Crmevent\Site\Helper\SuiteCrmClient { use PackageMapFixtures; }
     class WordPressPackageClient extends \Alliance\CrmEvent\Site\Helper\SuiteCrmClient { use PackageMapFixtures; }
+
+    trait ProrationMapFixtures
+    {
+        public static $dates = [];
+        public static $prices = [];
+        public function findOrCreateContact(string $firstName, string $lastName, string $email, string $phone = ''): string
+        {
+            return 'contact-1';
+        }
+        public function getEventSeatMap(string $eventId): array
+        {
+            return [
+                'event' => [
+                    'date_start' => self::$dates[$eventId],
+                    'program_id_c' => 'program-' . $eventId,
+                ],
+                'seats' => [],
+                'ticket_types' => [[
+                    'id' => 'type-1', 'seat_type' => 'Standard', 'price' => self::$prices[$eventId] ?? 10,
+                ]],
+            ];
+        }
+    }
+
+    class JoomlaProrationClient extends \Alliance\Component\Crmevent\Site\Helper\SuiteCrmClient { use ProrationMapFixtures; }
+    class WordPressProrationClient extends \Alliance\CrmEvent\Site\Helper\SuiteCrmClient { use ProrationMapFixtures; }
 
     TestHttp::$rows = [
         'ev_Packages' => ['id' => 'package-1', 'name' => 'Package', 'exclude_fees' => '0'],
@@ -246,6 +277,74 @@ namespace {
         TestHttp::$rows = [];
         $client::$feeSettings = [];
         $client::$ticketPrice = 20;
+    }
+
+    TestHttp::$rows = [
+        'ev_Packages' => ['id' => 'package-1', 'name' => 'Package', 'minimum_programs' => '3', 'prorate_after_start' => '1'],
+        'ev_PackageEvents' => [
+            ['id' => 'row-1', 'event_id' => 'past', 'required' => '1'],
+            ['id' => 'row-2', 'event_id' => 'future', 'required' => '0'],
+        ],
+    ];
+    foreach ([new JoomlaProrationClient(new \Joomla\Registry\Registry()), new WordPressProrationClient(new \Alliance\CrmEvent\Compat\Params())] as $client) {
+        $client::$dates = ['past' => '2000-01-01 12:00:00', 'future' => '2099-01-01 12:00:00'];
+        $package = $client->getPublicPackage('package-1');
+        if (array_column($package['events'], 'event_id') !== ['future'] || !$package['prorated']
+            || $package['minimum_programs'] !== 1 || !$package['program_rule']) {
+            throw new \RuntimeException('Proration did not exclude past events and cap the program minimum.');
+        }
+        TestHttp::$writes = [];
+        try {
+            $client->createPendingPackageSubscription([
+                'package_id' => 'package-1', 'selected_seats_by_event' => [],
+                'ga_quantities_by_event' => ['past' => 1], 'ticket_types_by_event' => [],
+            ]);
+            throw new \RuntimeException('A stale past-event selection was accepted.');
+        } catch (\RuntimeException $e) {
+            if ($e->getMessage() !== 'The package selection contains an event that is not available.' || TestHttp::$writes) {
+                throw $e;
+            }
+        }
+        $client::$dates['future'] = 'invalid';
+        try {
+            $client->getPublicPackage('package-1');
+            throw new \RuntimeException('An invalid event start was accepted.');
+        } catch (\RuntimeException $e) {
+            if ($e->getMessage() !== 'An event in this package has an invalid start date.') {
+                throw $e;
+            }
+        }
+        $client::$dates['future'] = '2099-01-01 12:00:00';
+        TestHttp::$rows['ev_Packages']['minimum_programs'] = '0';
+        $history = $client->getPublicPackage('package-1', true);
+        if (count($history['events']) !== 2 || $history['prorated']) {
+            throw new \RuntimeException('Existing subscriptions lost their past events.');
+        }
+        TestHttp::$rows['ev_Packages']['minimum_programs'] = '3';
+    }
+
+    TestHttp::$rows['ev_Packages']['minimum_programs'] = '0';
+    TestHttp::$rows['ev_PackageEvents'] = [];
+    foreach (['past', 'one', 'two', 'three', 'four'] as $eventId) {
+        TestHttp::$rows['ev_PackageEvents'][] = ['id' => 'row-' . $eventId, 'event_id' => $eventId, 'required' => '1'];
+    }
+    foreach ([new JoomlaProrationClient(new \Joomla\Registry\Registry()), new WordPressProrationClient(new \Alliance\CrmEvent\Compat\Params())] as $client) {
+        $client::$dates = ['past' => '2000-01-01 12:00:00', 'one' => '2099-01-01 12:00:00',
+            'two' => '2099-01-01 12:00:00', 'three' => '2099-01-01 12:00:00', 'four' => '2099-01-01 12:00:00'];
+        $client::$prices = ['past' => 100, 'one' => 10, 'two' => 20, 'three' => 30, 'four' => 40];
+        TestHttp::$writes = [];
+        $pending = $client->createPendingPackageSubscription([
+            'package_id' => 'package-1', 'selected_seats_by_event' => [],
+            'ga_quantities_by_event' => ['one' => 1, 'two' => 1, 'three' => 1, 'four' => 1],
+            'ticket_types_by_event' => [
+                'one' => ['Standard' => 'type-1'], 'two' => ['Standard' => 'type-1'],
+                'three' => ['Standard' => 'type-1'], 'four' => ['Standard' => 'type-1'],
+            ],
+            'first_name' => 'Test', 'last_name' => 'User', 'email' => 'test@example.org',
+        ]);
+        if ($pending['total_amount'] !== 100.0 || count($pending['registrations']) !== 4) {
+            throw new \RuntimeException('The prorated checkout did not charge for exactly the remaining four events.');
+        }
     }
 
     echo "Extension payment method tests passed\n";

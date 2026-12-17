@@ -1,4 +1,6 @@
 <?php
+$mod_strings['LBL_CRMEVENT_RETURN_TITLE'] = 'Return Donations';
+$mod_strings['LBL_CRMEVENT_RETURN_DESCRIPTION'] = 'Configure the CRMFund fund for staff ticket and package returns.';
 
 $mod_strings['LBL_CRMEVENT_ADMIN_TITLE'] = 'CRMEvent Settings';
 $mod_strings['LBL_CRMEVENT_ADMIN_DESCRIPTION'] = 'Configure CRMEvent settings.';

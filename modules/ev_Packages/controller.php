@@ -11,6 +11,11 @@ class ev_PackagesController extends SugarController
         $this->view = 'rollover';
     }
 
+    public function action_AssignEvents()
+    {
+        $this->view = 'assignevents';
+    }
+
     public function action_ReleaseUnrenewed()
     {
         $this->view = 'releaseunrenewed';

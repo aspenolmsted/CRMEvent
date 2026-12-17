@@ -51,6 +51,7 @@ if ($rawBody !== false && trim($rawBody) !== '') {
 
 require_once('modules/ev_Registrations/ev_RegistrationTicketRenderer.php');
 require_once('modules/ev_Registrations/ev_RegistrationTicketScanner.php');
+require_once('modules/ev_EventTicketTypes/CRMEventTicketInventory.php');
 
 $barcode = ev_RegistrationTicketScanner::normalizeBarcode($input['barcode'] ?? '');
 if ($barcode === '') {
@@ -126,64 +127,63 @@ try {
         ));
     }
 
-    if (!ev_RegistrationTicketScanner::isCheckinAllowed($matchedRegistration->registration_status)) {
-        crmevent_scan_response(409, array(
-            'valid' => false,
-            'scanned' => false,
-            'reason' => 'registration_not_active',
-            'registration_status' => (string) $matchedRegistration->registration_status,
-        ));
+    $locks = CRMEventTicketInventory::acquire([(string) $matchedRegistration->event_id]);
+    try {
+        $registration = BeanFactory::getBean('ev_Registrations', (string) $matchedRegistration->id);
+        if (!$registration || empty($registration->id) || !empty($registration->deleted)
+            || (string) $registration->event_id !== (string) $matchedRegistration->event_id) {
+            throw new RuntimeException('The matched registration changed.');
+        }
+        $tickets = ev_RegistrationTicketRenderer::getTickets($registration);
+        $match = ev_RegistrationTicketScanner::resolveTicket($registration, $tickets, $barcode);
+        if ($hasUserSession && !$registration->ACLAccess('edit')) {
+            $responseStatus = 403;
+            $response = array('valid' => false, 'error' => 'You are not authorized to check in this registration.');
+        } elseif (!ev_RegistrationTicketScanner::isCheckinAllowed($registration->registration_status)) {
+            $responseStatus = 409;
+            $response = array('valid' => false, 'scanned' => false, 'reason' => 'registration_not_active',
+                'registration_status' => (string) $registration->registration_status);
+        } elseif ($match === null) {
+            $responseStatus = 404;
+            $response = array('valid' => false, 'scanned' => false, 'error' => 'Ticket barcode was not found.');
+        } else {
+            $scans = ev_RegistrationTicketScanner::decodeScans($registration->scanned_ticket_data ?? '');
+            $responseStatus = 200;
+            if (array_key_exists($barcode, $scans)) {
+                $response = array(
+                    'valid' => true, 'scanned' => false, 'already_scanned' => true,
+                    'scanned_at' => (string) $scans[$barcode], 'registration_id' => (string) $registration->id,
+                    'event_id' => (string) $registration->event_id,
+                    'event_name' => (string) ($matchedRegistration->event_name ?? ''), 'ticket' => $match,
+                );
+            } else {
+                $scannedAt = gmdate('Y-m-d H:i:s');
+                $scans[$barcode] = $scannedAt;
+                $allTicketIds = ev_RegistrationTicketScanner::ticketIds($registration, $tickets);
+                $checkinComplete = count(array_intersect($allTicketIds, array_keys($scans))) === count($allTicketIds);
+                $registration->scanned_ticket_data = json_encode($scans);
+                if (empty($registration->checked_in_at)) {
+                    $registration->checked_in_at = $scannedAt;
+                }
+                if ($checkinComplete) {
+                    $registration->registration_status = 'Checked_In';
+                }
+                if (!$registration->save()) {
+                    throw new RuntimeException('Unable to save the ticket check-in.');
+                }
+                $response = array(
+                    'valid' => true, 'scanned' => true, 'already_scanned' => false,
+                    'scanned_at' => $scannedAt, 'checkin_complete' => $checkinComplete,
+                    'registration_id' => (string) $registration->id, 'event_id' => (string) $registration->event_id,
+                    'event_name' => (string) ($matchedRegistration->event_name ?? ''),
+                    'confirmation_number' => (string) $registration->name, 'ticket' => $match,
+                );
+            }
+        }
+    } finally {
+        CRMEventTicketInventory::release($locks);
     }
-
-    $scans = ev_RegistrationTicketScanner::decodeScans($matchedRegistration->scanned_ticket_data ?? '');
-    $alreadyScanned = array_key_exists($barcode, $scans);
-    if ($alreadyScanned) {
-        crmevent_scan_response(200, array(
-            'valid' => true,
-            'scanned' => false,
-            'already_scanned' => true,
-            'scanned_at' => (string) $scans[$barcode],
-            'registration_id' => (string) $matchedRegistration->id,
-            'event_id' => (string) $matchedRegistration->event_id,
-            'event_name' => (string) ($matchedRegistration->event_name ?? ''),
-            'ticket' => $match,
-        ));
-    }
-
-    $registration = BeanFactory::getBean('ev_Registrations', (string) $matchedRegistration->id);
-    if (!$registration) {
-        throw new RuntimeException('Unable to load the matched registration.');
-    }
-    if ($hasUserSession && !$registration->ACLAccess('edit')) {
-        crmevent_scan_response(403, array('valid' => false, 'error' => 'You are not authorized to check in this registration.'));
-    }
-
-    $scannedAt = gmdate('Y-m-d H:i:s');
-    $scans[$barcode] = $scannedAt;
-    $allTicketIds = ev_RegistrationTicketScanner::ticketIds($matchedRegistration, $matchedTickets);
-    $checkinComplete = count(array_intersect($allTicketIds, array_keys($scans))) === count($allTicketIds);
-
-    $registration->scanned_ticket_data = json_encode($scans);
-    if (empty($registration->checked_in_at)) {
-        $registration->checked_in_at = $scannedAt;
-    }
-    if ($checkinComplete) {
-        $registration->registration_status = 'Checked_In';
-    }
-    $registration->save();
-
-    crmevent_scan_response(200, array(
-        'valid' => true,
-        'scanned' => true,
-        'already_scanned' => false,
-        'scanned_at' => $scannedAt,
-        'checkin_complete' => $checkinComplete,
-        'registration_id' => (string) $registration->id,
-        'event_id' => (string) $registration->event_id,
-        'event_name' => (string) ($matchedRegistration->event_name ?? ''),
-        'confirmation_number' => (string) $registration->name,
-        'ticket' => $match,
-    ));
+    crmevent_scan_response($responseStatus, $response);
 } catch (Throwable $exception) {
     LoggerManager::getLogger()->error('CRMEvent ticket scan failed: ' . $exception->getMessage());
     crmevent_scan_response(500, array('valid' => false, 'error' => 'Unable to process the ticket scan.'));
