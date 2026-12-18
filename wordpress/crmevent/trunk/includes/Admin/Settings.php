@@ -118,7 +118,7 @@ class Settings
         }
 
         echo '<div class="wrap"><h1>CRMEvent — SuiteCRM Integration</h1>';
-        echo '<p>' . esc_html__('Add the [crmevent] shortcode to a page (one is created on activation). Use [crmevent view="tickets"] for a dedicated My Tickets page, or view="packages".', 'crmevent') . '</p>';
+        echo '<p>' . esc_html__('Add the [crmevent] shortcode to a page (one is created on activation). Use [crmevent view="tickets"] for My Tickets, [crmevent view="subscriptions"] for My Subscriptions, or view="packages" for package listings.', 'crmevent') . '</p>';
         echo '<form method="post" action="options.php">';
         settings_fields(self::GROUP);
 

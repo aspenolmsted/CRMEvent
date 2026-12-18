@@ -655,6 +655,37 @@ class SuiteCrmClient
         return $package;
     }
 
+    public function getMySubscriptionLookup(string $email): array
+    {
+        $contacts = $this->getContactsByEmail($email);
+        $contactIds = array_values(array_unique(array_filter(array_map(
+            static function (array $contact): string {
+                return preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($contact['id'] ?? ''));
+            },
+            $contacts
+        ))));
+        if (empty($contactIds)) {
+            return array('contact_count' => count($contacts), 'subscriptions' => array());
+        }
+
+        $contactList = "'" . implode("','", $contactIds) . "'";
+        $rows = $this->getEntryList(
+            'ev_PackageSubscriptions',
+            "ev_package_subscriptions.contact_id IN ({$contactList})",
+            array('id', 'name', 'contact_id', 'subscription_status', 'quantity', 'rolled_over_from_id', 'amount_paid')
+        );
+        foreach ($rows as $row) {
+            if (!array_key_exists('contact_id', $row)) {
+                throw new \RuntimeException('SuiteCRM returned a subscription without its contact.');
+            }
+        }
+        $subscriptions = array_values(array_filter($rows, static function (array $row) use ($contactIds): bool {
+            return in_array((string) ($row['contact_id'] ?? ''), $contactIds, true);
+        }));
+
+        return array('contact_count' => count($contacts), 'subscriptions' => $subscriptions);
+    }
+
     public function getOwnedPackageSubscription(string $subscriptionId, string $email): array
     {
         $id = preg_replace('/[^a-zA-Z0-9\-]/', '', $subscriptionId);

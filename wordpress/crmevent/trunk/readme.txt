@@ -12,7 +12,7 @@ SuiteCRM-backed event registration, ticketing, seat maps, and package subscripti
 
 == Description ==
 
-CRMEvent connects WordPress event pages to SuiteCRM. Use the [crmevent] shortcode to display events and manage registration, timed general-admission tickets, seat maps, and package subscriptions.
+CRMEvent connects WordPress event pages to SuiteCRM. Use the [crmevent] shortcode to display events and manage registration, timed general-admission tickets, seat maps, package subscriptions, and My Subscriptions.
 
 Online payments require the CRMPayments plugin.
 

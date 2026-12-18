@@ -1,9 +1,9 @@
 <?php
 
 define('ABSPATH', __DIR__);
-require __DIR__ . '/../wordpress/crmevent/includes/Compat/Params.php';
-require __DIR__ . '/../wordpress/crmevent/includes/Compat/Http.php';
-require __DIR__ . '/../wordpress/crmevent/includes/Site/Helper/SuiteCrmClient.php';
+require __DIR__ . '/../wordpress/crmevent/trunk/includes/Compat/Params.php';
+require __DIR__ . '/../wordpress/crmevent/trunk/includes/Compat/Http.php';
+require __DIR__ . '/../wordpress/crmevent/trunk/includes/Site/Helper/SuiteCrmClient.php';
 
 use Alliance\CrmEvent\Compat\Params;
 use Alliance\CrmEvent\Site\Helper\SuiteCrmClient;
