@@ -22,8 +22,31 @@ $crmeventReturnUrl = base64_encode(Uri::getInstance()->toString());
             </a>
         </div>
     <?php else : ?>
+        <div class="alert alert-warning">
+            <?php echo esc_html(Text::_($this->renewalsEnabled ? 'COM_CRMEVENT_RENEWAL_WARNING' : 'COM_CRMEVENT_RENEWAL_UNAVAILABLE')); ?>
+        </div>
+        <?php if ($this->renewalsEnabled && $this->loadError === '' && !empty($this->subscriptions)
+            && !$this->renewalFieldsAvailable) : ?>
+            <div class="alert alert-warning" role="status">
+                <?php echo esc_html(Text::_('COM_CRMEVENT_RENEWAL_METADATA_UNAVAILABLE')); ?>
+                <?php if ($this->renewalFieldsError !== '' && current_user_can('manage_options')) : ?>
+                    <details class="mt-2">
+                        <summary><?php echo esc_html(Text::_('COM_CRMEVENT_ADMIN_DIAGNOSTIC')); ?></summary>
+                        <code><?php echo esc_html($this->renewalFieldsError); ?></code>
+                    </details>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
         <?php if ($this->loadError !== '') : ?>
-            <div class="alert alert-danger" role="alert"><?php echo esc_html(Text::_($this->loadError)); ?></div>
+            <div class="alert alert-danger" role="alert">
+                <?php echo esc_html(Text::_($this->loadError)); ?>
+                <?php if ($this->loadErrorDetail !== '' && current_user_can('manage_options')) : ?>
+                    <details class="mt-2">
+                        <summary><?php echo esc_html(Text::_('COM_CRMEVENT_ADMIN_DIAGNOSTIC')); ?></summary>
+                        <code><?php echo esc_html($this->loadErrorDetail); ?></code>
+                    </details>
+                <?php endif; ?>
+            </div>
         <?php elseif (empty($this->subscriptions)) : ?>
             <div class="alert alert-info">
                 <?php echo esc_html(Text::_('COM_CRMEVENT_NO_SUBSCRIPTIONS')); ?>
@@ -45,6 +68,15 @@ $crmeventReturnUrl = base64_encode(Uri::getInstance()->toString());
                                href="<?php echo esc_url(Route::_('index.php?option=com_crmevent&view=package&subscription_id=' . urlencode((string) ($crmeventSubscription['id'] ?? '')))); ?>">
                                 <?php echo esc_html(Text::_('COM_CRMEVENT_VIEW_PACKAGE_MAPS')); ?>
                             </a>
+                            <?php if ($this->renewalsEnabled && ($crmeventSubscription['subscription_status'] ?? '') === 'Pending'
+                                && !empty($crmeventSubscription['rolled_over_from_id'])
+                                && is_numeric($crmeventSubscription['amount_paid'] ?? null)
+                                && (float) $crmeventSubscription['amount_paid'] === 0.0) : ?>
+                                <a class="btn btn-primary mt-3"
+                                   href="<?php echo esc_url(Route::_('index.php?option=com_crmevent&view=renewal&subscription_id=' . urlencode((string) ($crmeventSubscription['id'] ?? '')))); ?>">
+                                    <?php echo esc_html(Text::_('COM_CRMEVENT_RENEWAL_PAY')); ?>
+                                </a>
+                            <?php endif; ?>
                         </div>
                     </article>
                 <?php endforeach; ?>

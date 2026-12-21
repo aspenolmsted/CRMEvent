@@ -30,6 +30,14 @@ class Route
 
     public static function pageUrl(): string
     {
+        $post = is_singular() ? get_post() : null;
+        if ($post && has_shortcode((string) $post->post_content, 'crmevent')) {
+            $permalink = get_permalink($post);
+            if ($permalink) {
+                return $permalink;
+            }
+        }
+
         $pageId = (int) ComponentHelper::getParams()->get('page_id', 0);
         $permalink = $pageId ? get_permalink($pageId) : false;
 

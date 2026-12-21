@@ -18,7 +18,7 @@ class Plugin
 {
     private const SHORTCODE = 'crmevent';
     private const DEFAULT_VIEW = 'events';
-    private const VIEWS = array('events', 'packages', 'package', 'seatmap', 'tickets', 'subscriptions', 'exchange', 'confirmation');
+    private const VIEWS = array('events', 'packages', 'package', 'seatmap', 'tickets', 'subscriptions', 'renewal', 'exchange', 'confirmation');
 
     /** Controller name => array(class, public task methods reachable from the request). */
     private const TASKS = array(
@@ -29,6 +29,10 @@ class Plugin
         'ticket' => array(
             'Alliance\\CrmEvent\\Site\\Controller\\TicketController',
             array('returnTicket', 'exchange', 'paypalExchangeReturn', 'paypalExchangeCancel'),
+        ),
+        'renewal' => array(
+            'Alliance\\CrmEvent\\Site\\Controller\\RenewalController',
+            array('embeddedStart', 'embeddedComplete'),
         ),
     );
 

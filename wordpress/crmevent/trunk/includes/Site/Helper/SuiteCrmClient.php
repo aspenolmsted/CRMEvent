@@ -655,7 +655,7 @@ class SuiteCrmClient
         return $package;
     }
 
-    public function getMySubscriptionLookup(string $email): array
+    public function getMySubscriptionLookup(string $email, bool $includeRenewalFields = true): array
     {
         $contacts = $this->getContactsByEmail($email);
         $contactIds = array_values(array_unique(array_filter(array_map(
@@ -665,14 +665,19 @@ class SuiteCrmClient
             $contacts
         ))));
         if (empty($contactIds)) {
-            return array('contact_count' => count($contacts), 'subscriptions' => array());
+            return array(
+                'contact_count' => count($contacts),
+                'subscriptions' => array(),
+                'renewal_fields_available' => true,
+                'renewal_fields_error' => '',
+            );
         }
 
         $contactList = "'" . implode("','", $contactIds) . "'";
         $rows = $this->getEntryList(
             'ev_PackageSubscriptions',
             "ev_package_subscriptions.contact_id IN ({$contactList})",
-            array('id', 'name', 'contact_id', 'subscription_status', 'quantity', 'rolled_over_from_id', 'amount_paid')
+            array('id', 'name', 'contact_id', 'subscription_status', 'quantity')
         );
         foreach ($rows as $row) {
             if (!array_key_exists('contact_id', $row)) {
@@ -683,7 +688,99 @@ class SuiteCrmClient
             return in_array((string) ($row['contact_id'] ?? ''), $contactIds, true);
         }));
 
-        return array('contact_count' => count($contacts), 'subscriptions' => $subscriptions);
+        $renewalFieldsAvailable = !$includeRenewalFields || !$subscriptions;
+        $renewalFieldsError = '';
+        if ($includeRenewalFields && $subscriptions) {
+            try {
+                $renewalRows = $this->getEntryList(
+                    'ev_PackageSubscriptions',
+                    "ev_package_subscriptions.contact_id IN ({$contactList})",
+                    array('id', 'contact_id', 'rolled_over_from_id', 'amount_paid')
+                );
+                $renewalFieldsById = array();
+                foreach ($renewalRows as $row) {
+                    if (!array_key_exists('contact_id', $row)) {
+                        throw new \RuntimeException('SuiteCRM returned renewal data without its subscription contact.');
+                    }
+                    if (in_array((string) $row['contact_id'], $contactIds, true)) {
+                        $renewalFieldsById[(string) ($row['id'] ?? '')] = $row;
+                    }
+                }
+                foreach ($subscriptions as &$subscription) {
+                    $renewalFields = $renewalFieldsById[(string) ($subscription['id'] ?? '')] ?? array();
+                    $subscription['rolled_over_from_id'] = (string) ($renewalFields['rolled_over_from_id'] ?? '');
+                    $subscription['amount_paid'] = $renewalFields['amount_paid'] ?? null;
+                }
+                unset($subscription);
+                $renewalFieldsAvailable = true;
+            } catch (\Throwable $e) {
+                $renewalFieldsError = substr(str_ireplace($email, '[account email]', $e->getMessage()), 0, 300);
+                error_log('CRMEvent renewal eligibility metadata unavailable: ' . $renewalFieldsError);
+            }
+        }
+
+        return array(
+            'contact_count' => count($contacts),
+            'subscriptions' => $subscriptions,
+            'renewal_fields_available' => $renewalFieldsAvailable,
+            'renewal_fields_error' => $renewalFieldsError,
+        );
+    }
+
+    public function renewalOperation(string $email, string $subscriptionId, string $operation, array $details = array()): array
+    {
+        if (!in_array($operation, array('quote', 'claim', 'status', 'complete'), true)
+            || !preg_match('/^[a-zA-Z0-9\-]{1,64}$/D', $subscriptionId)) {
+            throw new \RuntimeException('Invalid renewal request.');
+        }
+
+        $parts = parse_url($this->getBaseUrl());
+        if (!is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https'
+            || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+            throw new \RuntimeException('Renewals require an HTTPS SuiteCRM connection.');
+        }
+
+        $lookup = $this->getMySubscriptionLookup($email);
+        $subscription = null;
+        foreach ($lookup['subscriptions'] as $candidate) {
+            if (($candidate['id'] ?? '') === $subscriptionId) {
+                $subscription = $candidate;
+                break;
+            }
+        }
+        if (!$subscription) {
+            throw new \RuntimeException('This subscription does not belong to your account.');
+        }
+        if (in_array($operation, array('quote', 'claim'), true)
+            && (($subscription['subscription_status'] ?? '') !== 'Pending'
+                || empty($subscription['rolled_over_from_id'])
+                || !is_numeric($subscription['amount_paid'] ?? null)
+                || (float) $subscription['amount_paid'] !== 0.0)) {
+            throw new \RuntimeException('This subscription is not eligible for online renewal.');
+        }
+
+        $payload = array(
+            'session' => $this->login(),
+            'operation' => $operation,
+            'subscription_id' => $subscriptionId,
+            'contact_id' => (string) $subscription['contact_id'],
+        );
+        foreach (array('attempt_id', 'transaction_id', 'expected_total', 'currency') as $key) {
+            if (array_key_exists($key, $details)) {
+                $payload[$key] = $details[$key];
+            }
+        }
+
+        $response = (new Http())->postJson(
+            $this->getBaseUrl() . '/index.php?entryPoint=crmeventRenewal',
+            $payload
+        );
+        $result = json_decode((string) $response->body, true);
+        if ($response->code < 200 || $response->code >= 300 || !is_array($result) || !empty($result['error'])) {
+            throw new \RuntimeException('The renewal service could not complete the request.');
+        }
+
+        return $result;
     }
 
     public function getOwnedPackageSubscription(string $subscriptionId, string $email): array

@@ -54,6 +54,7 @@ class Settings
             'suitecrm_user'              => sanitize_text_field($input['suitecrm_user'] ?? ''),
             'default_registration_status' => in_array($input['default_registration_status'] ?? '', array('Confirmed', 'Pending'), true)
                 ? $input['default_registration_status'] : 'Confirmed',
+            'enable_renewals'             => ($input['enable_renewals'] ?? '0') === '1' ? '1' : '0',
             'ticket_donation_mode'       => ($input['ticket_donation_mode'] ?? '') === 'crmfund' ? 'crmfund' : 'registration_only',
             'ticket_donation_fund_id'    => preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($input['ticket_donation_fund_id'] ?? '')),
             'payment_gateway'            => in_array($input['payment_gateway'] ?? '', array('none', 'stripe', 'paypal_express'), true)
@@ -118,7 +119,7 @@ class Settings
         }
 
         echo '<div class="wrap"><h1>CRMEvent — SuiteCRM Integration</h1>';
-        echo '<p>' . esc_html__('Add the [crmevent] shortcode to a page (one is created on activation). Use [crmevent view="tickets"] for My Tickets, [crmevent view="subscriptions"] for My Subscriptions, or view="packages" for package listings.', 'crmevent') . '</p>';
+        echo '<p>' . esc_html__('Add the [crmevent] shortcode to a page (one is created on activation). Use [crmevent view="tickets"] for My Tickets, [crmevent view="subscriptions"] for My Subscriptions, or view="packages" for package listings. Each dedicated shortcode page works independently; links and payment returns stay on the page containing the shortcode.', 'crmevent') . '</p>';
         echo '<form method="post" action="options.php">';
         settings_fields(self::GROUP);
 
@@ -149,7 +150,7 @@ class Settings
                 'selected' => true,
             ),
         ));
-        echo '<p class="description">The page containing the [crmevent] shortcode. All CRMEvent links and payment returns go here.</p></td></tr>';
+        echo '<p class="description">Fallback page for CRMEvent links and payment returns. On a page that contains [crmevent], links and returns stay on that page instead.</p></td></tr>';
         echo '</table>';
 
         echo '<h2>Ticket Donation Settings</h2><table class="form-table" role="presentation">';
@@ -165,6 +166,7 @@ class Settings
 
         echo '<h2>Payments</h2><table class="form-table" role="presentation">';
         self::select('payment_gateway', 'Payment processor', array('none' => 'None (no online payment)', 'stripe' => 'Stripe', 'paypal_express' => 'PayPal Express'), 'none');
+        self::select('enable_renewals', 'Online package renewals', array('0' => 'Disabled', '1' => 'Enabled'), '0', 'Stripe only. Shows payment for eligible unpaid rollover subscriptions; requires an HTTPS SuiteCRM URL.');
         self::select('gateway_test_mode', 'Test mode', array('1' => 'Yes (sandbox)', '0' => 'No (live)'), '1');
         self::field('currency', 'Currency', 'text', 'Three-letter code, e.g. USD.');
         self::field('stripe_publishable_key', 'Stripe publishable key');

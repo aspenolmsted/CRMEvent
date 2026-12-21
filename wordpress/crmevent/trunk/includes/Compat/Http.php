@@ -17,6 +17,15 @@ class Http
         return $this->wrap(wp_remote_post($url, array('timeout' => self::TIMEOUT, 'body' => $data)));
     }
 
+    public function postJson(string $url, array $data): object
+    {
+        return $this->wrap(wp_remote_post($url, array(
+            'timeout' => self::TIMEOUT,
+            'headers' => array('Content-Type' => 'application/json', 'Accept' => 'application/json'),
+            'body' => wp_json_encode($data),
+        )));
+    }
+
     public function get(string $url): object
     {
         return $this->wrap(wp_remote_get($url, array('timeout' => self::TIMEOUT)));

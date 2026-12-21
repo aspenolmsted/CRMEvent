@@ -60,7 +60,7 @@ const seats = [
     {id: 's2', name: 'S2', seat_type: 'Premium', seat_status: 'Available', pos_x: 30, pos_y: 10},
     {id: 's3', name: 'S3', seat_type: 'Standard', seat_status: 'Available', pos_x: 50, pos_y: 10}
 ];
-const single = setup('wordpress\\crmevent\\assets\\js\\crmevent-seatmap.js', {payload: {seats, ticket_types: types}, gateway: 'none'}, false);
+const single = setup('wordpress\\crmevent\\trunk\\assets\\js\\crmevent-seatmap.js', {payload: {seats, ticket_types: types}, gateway: 'none'}, false);
 function singleSeat(index) { return single.get('crmevent-seatmap-svg').children.filter(e => e.tagName === 'g')[index]; }
 singleSeat(0).fire('click');
 single.select.value = 'child'; single.select.fire('change');
@@ -70,12 +70,12 @@ assert.deepStrictEqual(JSON.parse(single.get('crmevent-ticket-type-ids').value),
 assert.strictEqual(single.get('crmevent-expected-total').value, '15.00');
 singleSeat(0).fire('click');
 assert.deepStrictEqual(JSON.parse(single.get('crmevent-ticket-type-ids').value), {s3: 'child'});
-const emptyMap = setup('wordpress\\crmevent\\assets\\js\\crmevent-seatmap.js', {
+const emptyMap = setup('wordpress\\crmevent\\trunk\\assets\\js\\crmevent-seatmap.js', {
     payload: {seats, ticket_types: [{id: 'adult', seat_type: 'Standard', price: 10, seat_type_prices: {}}]}, gateway: 'none'
 }, false);
 assert(!emptyMap.get('crmevent-seatmap-svg').children.filter(e => e.tagName === 'g')[0].listeners.click, 'explicit empty price map must not use legacy pricing');
 
-const ga = setup('wordpress\\crmevent\\assets\\js\\crmevent-seatmap.js', {payload: {ticket_types: types}, gateway: 'none'}, true);
+const ga = setup('wordpress\\crmevent\\trunk\\assets\\js\\crmevent-seatmap.js', {payload: {ticket_types: types}, gateway: 'none'}, true);
 ga.get('crmevent-ga-quantity').value = '1'; ga.get('crmevent-ga-quantity').fire('input');
 ga.select.value = 'child'; ga.select.fire('change');
 ga.get('crmevent-ga-quantity').value = '2'; ga.get('crmevent-ga-quantity').fire('input');
@@ -86,7 +86,7 @@ const events = [
     {event_id: 'e1', required: true, seats, ticket_types: types, event: {}},
     {event_id: 'e2', required: true, seats: seats.map(s => ({...s, id: 't' + s.id.slice(1)})), ticket_types: types, event: {}}
 ];
-const pkg = setup('wordpress\\crmevent\\assets\\js\\crmevent-package.js', {payload: {events, overlay_eligible: true}, gateway: 'none'}, false);
+const pkg = setup('wordpress\\crmevent\\trunk\\assets\\js\\crmevent-package.js', {payload: {events, overlay_eligible: true}, gateway: 'none'}, false);
 function packageSeat(index) { return pkg.get('crmevent-package-map').children.filter(e => e.tagName === 'circle' && e.listeners.click)[index]; }
 pkg.get('crmevent-package-event-tabs').children[1].fire('click');
 let targetType = pkg.get('crmevent-package-ticket-types').children.find(e => e.tagName === 'select');
@@ -104,14 +104,14 @@ const conflictEvents = [
     {event_id: 'e1', required: true, seats, ticket_types: types, event: {}},
     {event_id: 'e2', required: true, seats: events[1].seats, ticket_types: [types[0]], event: {}}
 ];
-const conflict = setup('wordpress\\crmevent\\assets\\js\\crmevent-package.js', {payload: {events: conflictEvents, overlay_eligible: true}, gateway: 'none'}, false);
+const conflict = setup('wordpress\\crmevent\\trunk\\assets\\js\\crmevent-package.js', {payload: {events: conflictEvents, overlay_eligible: true}, gateway: 'none'}, false);
 const conflictSelect = conflict.get('crmevent-package-ticket-types').children.find(e => e.tagName === 'select');
 conflictSelect.value = 'child'; conflictSelect.fire('change');
 conflict.get('crmevent-package-map').children.find(e => e.tagName === 'circle' && e.listeners.click).fire('click');
 assert(conflict.get('crmevent-package-counts').textContent.includes('conflict'), 'copy conflicts must be reported');
 assert.deepStrictEqual(JSON.parse(conflict.get('crmevent-package-types-json').value), {e1: {}, e2: {}});
 
-const existing = setup('wordpress\\crmevent\\assets\\js\\crmevent-package.js', {payload: {events, overlay_eligible: true}, gateway: 'none'}, false);
+const existing = setup('wordpress\\crmevent\\trunk\\assets\\js\\crmevent-package.js', {payload: {events, overlay_eligible: true}, gateway: 'none'}, false);
 existing.get('crmevent-package-map-modes').children[1].fire('click');
 existing.get('crmevent-package-event-tabs').children[1].fire('click');
 targetType = existing.get('crmevent-package-ticket-types').children.find(e => e.tagName === 'select');
@@ -124,18 +124,18 @@ assert(existing.get('crmevent-package-counts').textContent.includes('conflict'),
 assert.deepStrictEqual(JSON.parse(existing.get('crmevent-package-types-json').value), {e1: {}, e2: {t1: 'child'}});
 
 const missingEvents = [events[0], {...events[1], seats: events[1].seats.slice(1)}];
-const missing = setup('wordpress\\crmevent\\assets\\js\\crmevent-package.js', {payload: {events: missingEvents, overlay_eligible: true}, gateway: 'none'}, false);
+const missing = setup('wordpress\\crmevent\\trunk\\assets\\js\\crmevent-package.js', {payload: {events: missingEvents, overlay_eligible: true}, gateway: 'none'}, false);
 missing.get('crmevent-package-map').children.find(e => e.tagName === 'circle' && e.listeners.click).fire('click');
 assert(missing.get('crmevent-package-counts').textContent.includes('conflict'), 'missing matching seat must be reported');
 assert.deepStrictEqual(JSON.parse(missing.get('crmevent-package-types-json').value), {e1: {}, e2: {}});
 
 const incompatibleEvents = [events[0], {...events[1], ticket_types: [{id: 'adult', seat_type_prices: {Standard: 10}}]}];
-const incompatible = setup('wordpress\\crmevent\\assets\\js\\crmevent-package.js', {payload: {events: incompatibleEvents, overlay_eligible: true}, gateway: 'none'}, false);
+const incompatible = setup('wordpress\\crmevent\\trunk\\assets\\js\\crmevent-package.js', {payload: {events: incompatibleEvents, overlay_eligible: true}, gateway: 'none'}, false);
 incompatible.get('crmevent-package-map').children.filter(e => e.tagName === 'circle' && e.listeners.click)[1].fire('click');
 assert(incompatible.get('crmevent-package-counts').textContent.includes('conflict'), 'incompatible target seat type must be reported');
 assert.deepStrictEqual(JSON.parse(incompatible.get('crmevent-package-types-json').value), {e1: {}, e2: {}});
 
-const gaPackage = setup('wordpress\\crmevent\\assets\\js\\crmevent-package.js', {
+const gaPackage = setup('wordpress\\crmevent\\trunk\\assets\\js\\crmevent-package.js', {
     payload: {events: [{event_id: 'ga', required: true, general_admission: true, ticket_types: types, event: {}}]}, gateway: 'none'
 }, false);
 let packageGaInput = gaPackage.get('crmevent-package-ga').children.find(e => e.tagName === 'input');
