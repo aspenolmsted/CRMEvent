@@ -41,6 +41,17 @@
             required="true"
         />
         <field
+            name="suitecrm_timing_log"
+            type="radio"
+            label="COM_CRMEVENT_SUITECRM_TIMING_LOG"
+            description="COM_CRMEVENT_SUITECRM_TIMING_LOG_DESC"
+            default="0"
+            class="btn-group btn-group-yesno"
+        >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+        <field
             name="default_registration_status"
             type="list"
             label="COM_CRMEVENT_DEFAULT_STATUS"

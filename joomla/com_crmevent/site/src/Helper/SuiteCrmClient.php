@@ -10,6 +10,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Http\HttpFactory;
+use Joomla\CMS\Log\Log;
 use Joomla\Registry\Registry;
 
 class SuiteCrmClient
@@ -66,44 +67,81 @@ class SuiteCrmClient
 
     private function call(string $method, array $restData): array
     {
-        $endpoint = $this->getBaseUrl() . '/service/v4_1/rest.php';
-        $http = (new HttpFactory())->getHttp();
-        $response = $http->post($endpoint, array(
-            'method'        => $method,
-            'input_type'    => 'JSON',
-            'response_type' => 'JSON',
-            'rest_data'     => json_encode($restData),
-        ));
+        $operation = in_array($method, array('login', 'get_entry_list', 'set_entry'), true) ? $method : 'other';
+        $module = (string) ($restData['module_name'] ?? '');
+        return $this->timeSuiteCrmCall('rest.' . $operation, $module, function () use ($method, $restData): array {
+            $endpoint = $this->getBaseUrl() . '/service/v4_1/rest.php';
+            $http = (new HttpFactory())->getHttp();
+            $response = $http->post($endpoint, array(
+                'method'        => $method,
+                'input_type'    => 'JSON',
+                'response_type' => 'JSON',
+                'rest_data'     => json_encode($restData),
+            ));
 
-        if ($response->code !== 200) {
-            $error = json_decode((string) $response->body, true);
-            $detail = is_array($error) ? ($error['description'] ?? $error['error'] ?? '') : '';
-            throw new \RuntimeException('SuiteCRM API HTTP error ' . $response->code . (is_string($detail) && $detail !== '' ? ': ' . $detail : ''));
-        }
-
-        $decoded = json_decode((string) $response->body, true);
-        if (!is_array($decoded)) {
-            throw new \RuntimeException('Invalid JSON response from SuiteCRM.');
-        }
-
-        if (!empty($decoded['error']) && is_string($decoded['error']) && empty($decoded['id'])) {
-            throw new \RuntimeException($decoded['error']);
-        }
-
-        if (isset($decoded['name'], $decoded['number']) && !isset($decoded['id']) && !isset($decoded['entry_list'])) {
-            $module = trim((string) ($restData['module_name'] ?? ''));
-            if ($module === '' && isset($restData['modules']) && is_array($restData['modules'])) {
-                $module = implode(', ', array_map('strval', $restData['modules']));
+            if ($response->code !== 200) {
+                $error = json_decode((string) $response->body, true);
+                $detail = is_array($error) ? ($error['description'] ?? $error['error'] ?? '') : '';
+                throw new \RuntimeException('SuiteCRM API HTTP error ' . $response->code . (is_string($detail) && $detail !== '' ? ': ' . $detail : ''));
             }
-            $context = $module !== ''
-                ? ' while calling ' . $method . ' for ' . $module
-                : ' while calling ' . $method;
-            throw new \RuntimeException(
-                'SuiteCRM API error' . $context . ': ' . ($decoded['description'] ?? $decoded['name'])
-            );
+
+            $decoded = json_decode((string) $response->body, true);
+            if (!is_array($decoded)) {
+                throw new \RuntimeException('Invalid JSON response from SuiteCRM.');
+            }
+
+            if (!empty($decoded['error']) && is_string($decoded['error']) && empty($decoded['id'])) {
+                throw new \RuntimeException($decoded['error']);
+            }
+
+            if (isset($decoded['name'], $decoded['number']) && !isset($decoded['id']) && !isset($decoded['entry_list'])) {
+                $module = trim((string) ($restData['module_name'] ?? ''));
+                if ($module === '' && isset($restData['modules']) && is_array($restData['modules'])) {
+                    $module = implode(', ', array_map('strval', $restData['modules']));
+                }
+                $context = $module !== ''
+                    ? ' while calling ' . $method . ' for ' . $module
+                    : ' while calling ' . $method;
+                throw new \RuntimeException(
+                    'SuiteCRM API error' . $context . ': ' . ($decoded['description'] ?? $decoded['name'])
+                );
+            }
+
+            return $decoded;
+        });
+    }
+
+    private function timeSuiteCrmCall(string $operation, string $module, callable $callback): array
+    {
+        if (!(int) $this->params->get('suitecrm_timing_log', 0)) {
+            return $callback();
         }
 
-        return $decoded;
+        $modules = array(
+            'Contacts', 'FP_events', 'ev_Registrations', 'ev_PackageSubscriptions', 'ev_Packages',
+            'ev_PackageEvents', 'ev_EventSeats', 'ev_TicketTypes', 'fr_Donations', 'fr_Funds',
+        );
+        $module = $module === '' ? '-' : (in_array($module, $modules, true) ? $module : 'other');
+        $start = hrtime(true);
+        $outcome = 'failure';
+        try {
+            $result = $callback();
+            $outcome = 'success';
+            return $result;
+        } finally {
+            $elapsedMs = (hrtime(true) - $start) / 1000000;
+            $message = sprintf('operation=%s module=%s duration_ms=%s outcome=%s', $operation, $module, number_format($elapsedMs, 2, '.', ''), $outcome);
+            try {
+                Log::addLogger(
+                    array('text_file' => 'com_crmevent.suitecrm-timing.php', 'text_entry_format' => "{DATETIME}\t{PRIORITY}\t{MESSAGE}"),
+                    Log::ALL,
+                    array('com_crmevent.suitecrm-timing')
+                );
+                Log::add($message, Log::INFO, 'com_crmevent.suitecrm-timing');
+            } catch (\Throwable $loggingError) {
+                error_log('CRMEvent SuiteCRM timing log unavailable: ' . $message);
+            }
+        }
     }
 
     private function login(): string
@@ -329,17 +367,19 @@ class SuiteCrmClient
                 $payload[$key] = $details[$key];
             }
         }
-        $http = (new HttpFactory())->getHttp();
-        $response = $http->post(
-            $this->getBaseUrl() . '/index.php?entryPoint=crmeventRenewal',
-            json_encode($payload),
-            array('Content-Type' => 'application/json', 'Accept' => 'application/json')
-        );
-        $result = json_decode((string) $response->body, true);
-        if ($response->code < 200 || $response->code >= 300 || !is_array($result) || !empty($result['error'])) {
-            throw new \RuntimeException('The renewal service could not complete the request.');
-        }
-        return $result;
+        return $this->timeSuiteCrmCall('renewal.' . $operation, '', function () use ($payload): array {
+            $http = (new HttpFactory())->getHttp();
+            $response = $http->post(
+                $this->getBaseUrl() . '/index.php?entryPoint=crmeventRenewal',
+                json_encode($payload),
+                array('Content-Type' => 'application/json', 'Accept' => 'application/json')
+            );
+            $result = json_decode((string) $response->body, true);
+            if ($response->code < 200 || $response->code >= 300 || !is_array($result) || !empty($result['error'])) {
+                throw new \RuntimeException('The renewal service could not complete the request.');
+            }
+            return $result;
+        });
     }
 
     public function getMyRegistrationLookup(string $email): array
@@ -1222,19 +1262,21 @@ class SuiteCrmClient
             throw new \RuntimeException('Invalid event ID.');
         }
 
-        $url = $this->getBaseUrl() . '/index.php?entryPoint=crmevent_publicmap&event_id=' . urlencode($cleanId);
-        $http = (new HttpFactory())->getHttp();
-        $response = $http->get($url);
+        return $this->timeSuiteCrmCall('publicmap', '', function () use ($cleanId): array {
+            $url = $this->getBaseUrl() . '/index.php?entryPoint=crmevent_publicmap&event_id=' . urlencode($cleanId);
+            $http = (new HttpFactory())->getHttp();
+            $response = $http->get($url);
 
-        $decoded = json_decode((string) $response->body, true);
-        if ($response->code !== 200 || !is_array($decoded)) {
-            $errMsg = is_array($decoded) && !empty($decoded['error'])
-                ? $decoded['error']
-                : ('Failed to load seat map (HTTP ' . $response->code . ').');
-            throw new \RuntimeException($errMsg);
-        }
+            $decoded = json_decode((string) $response->body, true);
+            if ($response->code !== 200 || !is_array($decoded)) {
+                $errMsg = is_array($decoded) && !empty($decoded['error'])
+                    ? $decoded['error']
+                    : ('Failed to load seat map (HTTP ' . $response->code . ').');
+                throw new \RuntimeException($errMsg);
+            }
 
-        return $decoded;
+            return $decoded;
+        });
     }
 
     public function getEventSeatMapData(string $eventId): array

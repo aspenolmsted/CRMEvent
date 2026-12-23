@@ -53,6 +53,19 @@ namespace {
     require __DIR__ . '/../modules/ev_TicketTypes/metadata/detailviewdefs.php';
     require __DIR__ . '/../modules/ev_Registrations/metadata/detailviewdefs.php';
     require __DIR__ . '/../modules/ev_PackageSubscriptions/metadata/detailviewdefs.php';
+    require __DIR__ . '/../manifest.php';
+
+    foreach ($installdefs['copy'] as $copy) {
+        if (preg_match('~(^|/)\.\.(/|$)~', str_replace('\\', '/', $copy['to']))) {
+            throw new \RuntimeException('A regular installer copy leaves the legacy root.');
+        }
+    }
+    $coreCopies = $installdefs['copy_core_extensions'] ?? [];
+    if (count($coreCopies) !== 1 || $coreCopies[0]['to'] !== 'CRMEvent'
+        || $coreCopies[0]['from'] !== '<basepath>/custom/CRMEvent_core_extension/CRMEvent'
+        || !is_dir(str_replace('<basepath>', dirname(__DIR__), $coreCopies[0]['from']))) {
+        throw new \RuntimeException('SuiteCRM 8 native integration is not configured for the core extension installer.');
+    }
 
     $mapper = new class implements \App\Module\Service\ModuleNameMapperInterface {
         public function toLegacy(string $module): string

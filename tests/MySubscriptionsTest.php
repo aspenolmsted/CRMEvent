@@ -9,6 +9,7 @@ namespace {
         public static array $contacts = [];
         public static array $subscriptions = [];
         public static bool $fail = false;
+        public static bool $throwTransport = false;
         public static bool $malformed = false;
         public static array $renewalCalls = [];
         public static array $renewalUrls = [];
@@ -16,6 +17,9 @@ namespace {
 
         public function post($url, $request)
         {
+            if (self::$throwTransport) {
+                throw new \RuntimeException('private transport error test@example.invalid');
+            }
             if (is_string($request)) {
                 self::$renewalUrls[] = $url;
                 self::$renewalCalls[] = json_decode($request, true);
@@ -46,6 +50,14 @@ namespace {
             }, $rows);
             return (object) ['code' => 200, 'body' => json_encode(['entry_list' => $entries])];
         }
+
+        public function get($url)
+        {
+            if (self::$fail) {
+                return (object) ['code' => 503, 'body' => '{"error":"private map error"}'];
+            }
+            return (object) ['code' => 200, 'body' => '{"event":{}}'];
+        }
     }
 
     class SubscriptionApp
@@ -61,6 +73,7 @@ namespace Joomla\Registry {
     class Registry
     {
         public static bool $renewals = false;
+        public static bool $timingLog = false;
         public static string $crmUrl = 'https://crm.invalid';
         public static bool $suite8 = false;
         public function get($key, $default = null)
@@ -68,8 +81,27 @@ namespace Joomla\Registry {
             if ($key === 'suitecrm_url') return self::$crmUrl;
             if ($key === 'suitecrm8_legacy') return (int) self::$suite8;
             if ($key === 'enable_renewals') return self::$renewals ? 1 : 0;
+            if ($key === 'suitecrm_timing_log') return self::$timingLog ? 1 : 0;
             if ($key === 'payment_gateway' && self::$renewals) return 'stripe';
             return $default;
+        }
+    }
+}
+
+namespace Joomla\CMS\Log {
+    class Log
+    {
+        public const ALL = 30719;
+        public const INFO = 64;
+        public static array $entries = [];
+        public static array $options = [];
+        public static function addLogger($options, $priorities, $categories)
+        {
+            self::$options = $options;
+        }
+        public static function add($message, $priority, $category)
+        {
+            self::$entries[] = [$message, $priority, $category];
         }
     }
 }
@@ -180,6 +212,63 @@ namespace {
     $queries = array_values(array_filter(\SubscriptionApi::$calls, static function ($call) { return $call[0] === 'get_entry_list'; }));
     checkSubscriptions(strpos($queries[0][1]['query'], "TEST@EXAMPLE.INVALID") !== false, 'Contact lookup must use the Joomla email.');
     checkSubscriptions(strpos($queries[1][1]['query'], "'contact-1','contact-2'") !== false, 'Subscription query must be contact scoped.');
+    checkSubscriptions(\Joomla\CMS\Log\Log::$entries === [], 'Timing logging must be disabled by default.');
+
+    \Joomla\Registry\Registry::$timingLog = true;
+    \Joomla\CMS\Log\Log::$entries = [];
+    [$timedHtml] = renderSubscriptions(false, 'test@example.invalid');
+    $timings = \Joomla\CMS\Log\Log::$entries;
+    checkSubscriptions(count($timings) === 3 && $timedHtml === $html,
+        'Enabled logging must record the three subscription calls without changing the page.');
+    foreach (['rest.login module=-', 'rest.get_entry_list module=Contacts', 'rest.get_entry_list module=ev_PackageSubscriptions'] as $index => $expected) {
+        checkSubscriptions(strpos($timings[$index][0], 'operation=' . $expected) === 0
+            && preg_match('/ duration_ms=\d+\.\d{2} outcome=success$/', $timings[$index][0]) === 1,
+            'Each successful call must have a safe operation, module, duration, and outcome.');
+        checkSubscriptions($timings[$index][2] === 'com_crmevent.suitecrm-timing'
+            && strpos($timings[$index][0], 'test@example.invalid') === false
+            && strpos($timings[$index][0], 'contact-1') === false,
+            'Timing entries must not expose customer data.');
+    }
+    checkSubscriptions(\Joomla\CMS\Log\Log::$options['text_file'] === 'com_crmevent.suitecrm-timing.php'
+        && strpos(\Joomla\CMS\Log\Log::$options['text_entry_format'], 'CLIENTIP') === false,
+        'The dedicated timing log must omit client IP addresses.');
+
+    \SubscriptionApi::$fail = true;
+    \Joomla\CMS\Log\Log::$entries = [];
+    [$failedHtml] = renderSubscriptions(false, 'test@example.invalid');
+    checkSubscriptions(strpos($failedHtml, 'Unable to load your subscriptions') !== false
+        && count(\Joomla\CMS\Log\Log::$entries) === 1
+        && strpos(\Joomla\CMS\Log\Log::$entries[0][0], 'outcome=failure') !== false,
+        'HTTP failures must be logged without changing the displayed error.');
+    \SubscriptionApi::$fail = false;
+    \SubscriptionApi::$throwTransport = true;
+    \Joomla\CMS\Log\Log::$entries = [];
+    [$failedHtml] = renderSubscriptions(false, 'test@example.invalid');
+    checkSubscriptions(strpos($failedHtml, 'Unable to load your subscriptions') !== false
+        && count(\Joomla\CMS\Log\Log::$entries) === 1
+        && strpos(\Joomla\CMS\Log\Log::$entries[0][0], 'outcome=failure') !== false
+        && strpos(\Joomla\CMS\Log\Log::$entries[0][0], 'private') === false,
+        'Transport errors must be recorded without logging exception details.');
+    \SubscriptionApi::$throwTransport = false;
+
+    \Joomla\CMS\Log\Log::$entries = [];
+    (new \Alliance\Component\Crmevent\Site\Helper\SuiteCrmClient())->getEventSeatMap('event-1');
+    checkSubscriptions(strpos(\Joomla\CMS\Log\Log::$entries[0][0], 'operation=publicmap module=-') === 0
+        && strpos(\Joomla\CMS\Log\Log::$entries[0][0], 'event-1') === false,
+        'Public map timing must not include the event ID.');
+    \SubscriptionApi::$fail = true;
+    \Joomla\CMS\Log\Log::$entries = [];
+    try {
+        (new \Alliance\Component\Crmevent\Site\Helper\SuiteCrmClient())->getEventSeatMap('event-1');
+        throw new \LogicException('A failed public map was accepted.');
+    } catch (\RuntimeException $expected) {
+    }
+    checkSubscriptions(count(\Joomla\CMS\Log\Log::$entries) === 1
+        && strpos(\Joomla\CMS\Log\Log::$entries[0][0], 'outcome=failure') !== false
+        && strpos(\Joomla\CMS\Log\Log::$entries[0][0], 'private') === false,
+        'Public map failures must be logged without response data.');
+    \SubscriptionApi::$fail = false;
+    \Joomla\Registry\Registry::$timingLog = false;
 
     \SubscriptionApi::$calls = [];
     [$html] = renderSubscriptions(true, 'test@example.invalid');
@@ -252,6 +341,16 @@ namespace {
         }
     }
     checkSubscriptions(count(\SubscriptionApi::$renewalCalls) === 4, 'Ineligible claims must never reach the renewal endpoint.');
+
+    \Joomla\Registry\Registry::$timingLog = true;
+    \Joomla\CMS\Log\Log::$entries = [];
+    $client->renewalOperation('test@example.invalid', 's1', 'quote');
+    $renewalTiming = end(\Joomla\CMS\Log\Log::$entries)[0];
+    checkSubscriptions(strpos($renewalTiming, 'operation=renewal.quote module=-') === 0
+        && strpos($renewalTiming, 'outcome=success') !== false
+        && strpos($renewalTiming, 'contact-1') === false,
+        'Renewal endpoint timing must not contain ownership or payment data.');
+    \Joomla\Registry\Registry::$timingLog = false;
 
     foreach ([
         ['https://crm.invalid/suitecrm', false, 'https://crm.invalid/suitecrm'],

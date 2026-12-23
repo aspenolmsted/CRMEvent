@@ -26,6 +26,11 @@ class ev_PackageSubscriptionsController extends SugarController
         $this->view = 'returnsettings';
     }
 
+    public function action_LicenseSettings()
+    {
+        $this->view = 'licensesettings';
+    }
+
     public function action_ReturnTickets()
     {
         $this->view = 'returntickets';

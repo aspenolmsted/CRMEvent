@@ -14,6 +14,19 @@ class ev_RegistrationsHooks
 
     public function beforeSaveRegistration(&$bean, $event, $arguments)
     {
+        try {
+            require_once 'modules/ev_PackageSubscriptions/CRMEventLicense.php';
+            if (!CRMEventLicense::isValid()) {
+                if (!empty($GLOBALS['log'])) {
+                    $GLOBALS['log']->warn('CRMEvent license is not currently valid.');
+                }
+            }
+        } catch (Throwable $e) {
+            if (!empty($GLOBALS['log'])) {
+                $GLOBALS['log']->error('Unable to check CRMEvent license status.');
+            }
+        }
+
         if (empty($bean->confirmation_code)) {
             $bean->confirmation_code = strtoupper(substr(md5(uniqid((string) mt_rand(), true)), 0, 8));
         }

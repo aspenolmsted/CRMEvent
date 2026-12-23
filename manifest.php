@@ -21,7 +21,7 @@ $manifest = array(
     'name' => 'CRMEvent',
     'published_date' => '2026-12-13 11:43:43',
     'type' => 'module',
-    'version' => '1.0.59',
+    'version' => '1.0.62',
     'remove_tables' => 'prompt',
 );
 
@@ -175,6 +175,14 @@ $installdefs = array(
             'to' => 'custom/Extension/modules/Administration/Ext/Administration/crmevent_timeslots.php',
         ),
         array(
+            'from' => '<basepath>/custom/Extension/modules/Schedulers/Ext/ScheduledTasks/crmevent_license.php',
+            'to' => 'custom/Extension/modules/Schedulers/Ext/ScheduledTasks/crmevent_license.php',
+        ),
+        array(
+            'from' => '<basepath>/custom/Extension/modules/Schedulers/Ext/Language/en_us.crmevent_license.php',
+            'to' => 'custom/Extension/modules/Schedulers/Ext/Language/en_us.crmevent_license.php',
+        ),
+        array(
             'from' => '<basepath>/custom/themes/default/images/crmevent-timeslots.png',
             'to' => 'custom/themes/default/images/crmevent-timeslots.png',
         ),
@@ -186,10 +194,13 @@ $installdefs = array(
             'from' => '<basepath>/modules/AOS_PDF_Templates/samples/smpl_Ticket.php',
             'to' => 'modules/AOS_PDF_Templates/samples/smpl_Ticket.php',
         ),
-        // SuiteCRM 8 core extension. The legacy cwd is public/legacy, so this lands in <suitecrm root>/extensions.
+    ),
+
+    // SuiteCRM 8 installs these paths relative to its extensions directory.
+    'copy_core_extensions' => array(
         array(
             'from' => '<basepath>/custom/CRMEvent_core_extension/CRMEvent',
-            'to' => '../../extensions/CRMEvent',
+            'to' => 'CRMEvent',
         ),
     ),
 

@@ -296,15 +296,17 @@ $legacyAdminAssets = ob_get_clean();
 $GLOBALS['app'] = $previousApp;
 $admin_group_header = $savedAdminGroups;
 require __DIR__ . '/../custom/Extension/modules/Administration/Ext/Language/en_us.crmevent_fees.php';
-if (($crmeventAdminOptions['Administration']['crmevent_fees'][4] ?? '') !== 'currencies'
-    || ($crmeventAdminOptions['Administration']['crmevent_timeslots'][4] ?? '') !== 'crmevent-timeslots'
+if ($legacyAdminAssets !== ''
+    || ($crmeventAdminOptions['Administration']['crmevent_fees'][4] ?? '') !== 'currencies'
+    || ($crmeventAdminOptions['Administration']['crmevent_timeslots'][4] ?? '') !== 'calendar'
+    || ($crmeventAdminOptions['Administration']['crmevent_returns'][4] ?? '') !== 'currencies'
+    || ($crmeventAdminOptions['Administration']['crmevent_license'][4] ?? '') !== 'key'
     || ($mod_strings['LBL_CRMEVENT_ADMIN_TITLE'] ?? '') !== 'CRMEvent Settings'
     || ($mod_strings['LBL_CRMEVENT_FEES_TITLE'] ?? '') !== 'Fees'
     || ($mod_strings['LBL_CRMEVENT_TIMESLOT_TITLE'] ?? '') !== 'Timeslot Events'
-    || strpos($legacyAdminAssets, 'data:image/webp;base64,' . base64_encode(file_get_contents(__DIR__ . '/../modules/ev_PackageSubscriptions/images/timeslots.webp'))) === false
-    || !is_file(__DIR__ . '/../modules/ev_PackageSubscriptions/images/timeslots.webp')
-    || !is_file(__DIR__ . '/../custom/themes/default/images/crmevent-timeslots.png')
-    || strpos((string) file_get_contents(__DIR__ . '/../modules/ev_PackageSubscriptions/images/admin-icons.css'), 'url("timeslots.webp")') === false) {
+    || !is_file(__DIR__ . '/../modules/ev_PackageSubscriptions/metadata/searchdefs.php')
+    || !is_file(__DIR__ . '/../modules/ev_PackageSubscriptions/metadata/popupdefs.php')
+    || !is_file(__DIR__ . '/../modules/ev_PackageSubscriptions/metadata/SearchFields.php')) {
     throw new RuntimeException('The CRMEvent Settings administration section is incorrect.');
 }
 $crmeventSettingsGroups = array_filter(
@@ -315,7 +317,7 @@ $crmeventSettingsGroups = array_filter(
 );
 if (count($crmeventSettingsGroups) !== 1
     || !isset(reset($crmeventSettingsGroups)[3]['Administration']['crmevent_fees'])
-    || (reset($crmeventSettingsGroups)[3]['Administration']['crmevent_timeslots'][4] ?? '') !== 'crmevent-timeslots') {
+    || (reset($crmeventSettingsGroups)[3]['Administration']['crmevent_timeslots'][4] ?? '') !== 'calendar') {
     throw new RuntimeException('CRMEvent settings must share one Administration section.');
 }
 

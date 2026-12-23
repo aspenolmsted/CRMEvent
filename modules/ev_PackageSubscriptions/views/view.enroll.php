@@ -22,6 +22,24 @@ class ev_PackageSubscriptionsViewEnroll extends SugarView
         }
         parent::preDisplay();
 
+        try {
+            require_once 'modules/ev_PackageSubscriptions/CRMEventLicense.php';
+            if (!CRMEventLicense::isValid()) {
+                global $current_user;
+                if (function_exists('is_admin') && is_admin($current_user)
+                    && class_exists('SugarApplication') && method_exists('SugarApplication', 'appendErrorMessage')) {
+                    SugarApplication::appendErrorMessage('CRMEvent license is not currently active. Features remain enabled.');
+                }
+                if (!empty($GLOBALS['log'])) {
+                    $GLOBALS['log']->warn('CRMEvent license is not currently valid.');
+                }
+            }
+        } catch (Throwable $e) {
+            if (!empty($GLOBALS['log'])) {
+                $GLOBALS['log']->error('Unable to check CRMEvent license status.');
+            }
+        }
+
         if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['do'] ?? '') === 'enroll') {
             try {
                 $token = $_POST['enroll_token'] ?? '';

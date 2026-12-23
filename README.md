@@ -1,12 +1,22 @@
 # CRMEvent — Event Ticketing, Registration & Interactive Venue Seating for SuiteCRM & Joomla / WordPress
 
-**Version:** 2.2.18 (Joomla component) / 2.2.16 (WordPress plugin) / 1.0.50 (SuiteCRM package)
+**Version:** 2.2.18 (Joomla component) / 2.2.16 (WordPress plugin) / 1.0.62 (SuiteCRM package)
 **Author:** Aspen Olmsted ([alliance.biz](https://alliance.biz))  
 **Compatibility:** SuiteCRM 7.x / 8.x (SugarCRM 6.5 – 8.x CE) & Joomla 4.x / 5.x  
 
 ## Overview
 
 **CRMEvent** is an end-to-end event ticketing, registration, and interactive SVG venue seating solution combining a SuiteCRM module package with a native Joomla 4/5 site component (`com_crmevent`). SuiteCRM manages venues, floor-plan layouts, seat templates, ticket tiers, and registrations, while Joomla provides the public event listing, interactive seat-selection map, and multi-seat registration checkout.
+
+### SuiteCRM Store license
+
+CRMEvent supports SuiteCRM Store per-user license validation in **status-only** mode: an absent, invalid, expired, or over-limit license does not block CRMEvent functions or access to existing records. In SuiteCRM, open **Admin → CRMEvent Settings → License**, enter the customer license key, and select **Save and validate**. The key is stored in SuiteCRM administration settings and is not displayed again or deliberately included in CRMEvent logs. Restrict access to the settings database, SuiteCRM caches, backups, and diagnostic logs; SQL or proxy debugging may record sensitive values. If the key is valid but the installation exceeds its licensed user count, the page displays the over-limit status; adjust the purchase through the SuiteCRM Store.
+
+The supported Store plans, including the one-year plan, must each have **Require a License Key** and **Require User Count Verification** enabled. The Store manages the duration and expiration for each plan. Validation counts active users excluding portal-only and group users. It sends the customer key, supported Store plan public keys, count, SuiteCRM site URL (without credentials or query string), SuiteCRM version, and CRMEvent version to `https://store.suitecrm.com/api/v1/key/validate`. The Store API uses a GET request, so protect any outbound proxy logs that may record query strings. PHP cURL, valid TLS certificates, and outbound HTTPS access are required; the SuiteCRM proxy configuration is respected.
+
+After installation, run **Quick Repair and Rebuild**, then create an active SuiteCRM scheduler for **CRMEvent license validation**, set it to run daily, and ensure the SuiteCRM cron/worker is running. The job reports status but never disables features. When the Store is unreachable, the last valid result remains in grace for up to seven days after that successful check; an explicit invalid or over-limit response does not receive grace. A stale success is shown as verification due. The license page can also validate manually.
+
+On SuiteCRM 8, the Module Loader uses its `copy_core_extensions` action to install CRMEvent's native integration into the SuiteCRM `extensions/CRMEvent` directory. After installation, run `php bin/console cache:clear` from the SuiteCRM root to load the native actions. SuiteCRM 7 ignores this SuiteCRM 8-specific action and uses the legacy integration.
 
 ### SuiteCRM PDF Templates
 
@@ -132,6 +142,8 @@ When enrolling a subscriber, select seats for one event and use **Copy selected 
 #### Joomla My Subscriptions and renewals
 
 Install or upgrade the existing `com_crmevent` component using `joomla/com_crmevent/crmevent.zip` in Joomla's Extensions installer. Create a menu item with menu item type **CRMEvent → My Subscriptions** (`view=subscriptions`). Joomla users must log in with the email linked to their SuiteCRM Contact; all matching Contacts are included. Ensure account email ownership is verified by your Joomla registration policy. No separate Joomla component is required.
+
+To troubleshoot slow SuiteCRM calls, temporarily enable **Log SuiteCRM call timings** under **CRMEvent → Options → SuiteCRM Connection Settings**. Joomla writes each CRMEvent SuiteCRM operation, module, elapsed milliseconds, and success or failure to `com_crmevent.suitecrm-timing.php` in Joomla's configured log directory. Times cover the HTTP request and initial response validation, not later processing or page rendering; success does not guarantee that the operation was completed by the caller. Request and response contents, credentials, email addresses, record IDs, and client IP addresses are not included in this file. Other Joomla log handlers may have their own formats and policies. Protect the log directory, disable the setting after testing, and remove old diagnostic logs according to the site's retention policy. This does not log calls made by separate modules such as CRMFund.
 
 Online renewal is disabled by default. Before enabling **Enable online subscription renewals** in the Joomla component payment options, install the matching SuiteCRM update with the `crmeventRenewal` entry point and shared renewal/release claim, run **Quick Repair and Rebuild** and apply its database changes, and configure the CRMPayments library and matching Stripe test or live secret key. Configure an HTTPS SuiteCRM URL and set **Renewal return site URL** to the canonical HTTPS Joomla site root, including any Joomla subdirectory, without a query string. For SuiteCRM 7, use its base URL with **Use SuiteCRM 8 legacy endpoints** disabled. For SuiteCRM 8, use its public base URL and enable that option; Joomla appends `/legacy` to reach both the v4.1 REST API and renewal entry point. Existing SuiteCRM 8 configurations already ending in `/legacy` continue to work without duplicating the suffix. Reverse-proxy deployments must expose those legacy paths. The API user requires List/View access to Contacts and Package Subscriptions and edit access to Package Subscriptions and Registrations, including the renewal fields. Test in Stripe test mode before going live. The Joomla renewal integration supports USD, CAD, EUR, GBP, AUD and NZD only. Zero-total renewals require staff assistance.
 

@@ -1,3 +1,15 @@
+.admin-panel .suitepicon-admin-crmevent-fees {
+    display: inline-block;
+    width: 30px;
+    height: 30px;
+    vertical-align: middle;
+    background: url("feeicon.webp") center / contain no-repeat;
+}
+
+.admin-panel .suitepicon-admin-crmevent-fees::before {
+    content: none;
+}
+
 .admin-panel .suitepicon-admin-crmevent-timeslots {
     display: inline-block;
     width: 30px;
@@ -7,5 +19,29 @@
 }
 
 .admin-panel .suitepicon-admin-crmevent-timeslots::before {
+    content: none;
+}
+
+.admin-panel .suitepicon-admin-crmevent-returns {
+    display: inline-block;
+    width: 30px;
+    height: 30px;
+    vertical-align: middle;
+    background: url("returns.svg") center / contain no-repeat;
+}
+
+.admin-panel .suitepicon-admin-crmevent-returns::before {
+    content: none;
+}
+
+.admin-panel .suitepicon-admin-crmevent-license {
+    display: inline-block;
+    width: 30px;
+    height: 30px;
+    vertical-align: middle;
+    background: url("license.svg") center / contain no-repeat;
+}
+
+.admin-panel .suitepicon-admin-crmevent-license::before {
     content: none;
 }
