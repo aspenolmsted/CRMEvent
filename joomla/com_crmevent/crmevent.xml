@@ -31,6 +31,6 @@
     </administration>
 
     <updateservers>
-        <server type="extension" priority="1" name="CRMEvent Updates">https://alliance.biz/joomla/updates/crmevent.xml</server>
+        <server type="extension" priority="1" name="CRMEvent Updates">https://github.com/aspenolmsted/CRMEvent/blob/main/joomla/com_crmevent/crmevent-update.xml</server>
     </updateservers>
 </extension>

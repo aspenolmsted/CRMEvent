@@ -8,15 +8,22 @@ namespace Alliance\Component\Crmevent\Site\Helper;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Cache\CacheControllerFactoryInterface;
 use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Factory;
 use Joomla\CMS\Http\HttpFactory;
 use Joomla\CMS\Log\Log;
 use Joomla\Registry\Registry;
 
 class SuiteCrmClient
 {
+    private const SESSION_CACHE_TTL = 3600;
+    private const PUBLIC_CACHE_TTL = 120;
+    private const READ_METHODS = array('get_entry_list', 'get_entry', 'search_by_module');
+
     private Registry $params;
     private ?string $sessionId = null;
+    private bool $sessionFromCache = false;
 
     public function __construct(?Registry $params = null)
     {
@@ -70,45 +77,73 @@ class SuiteCrmClient
         $operation = in_array($method, array('login', 'get_entry_list', 'set_entry'), true) ? $method : 'other';
         $module = (string) ($restData['module_name'] ?? '');
         return $this->timeSuiteCrmCall('rest.' . $operation, $module, function () use ($method, $restData): array {
-            $endpoint = $this->getBaseUrl() . '/service/v4_1/rest.php';
-            $http = (new HttpFactory())->getHttp();
-            $response = $http->post($endpoint, array(
-                'method'        => $method,
-                'input_type'    => 'JSON',
-                'response_type' => 'JSON',
-                'rest_data'     => json_encode($restData),
-            ));
-
-            if ($response->code !== 200) {
-                $error = json_decode((string) $response->body, true);
-                $detail = is_array($error) ? ($error['description'] ?? $error['error'] ?? '') : '';
-                throw new \RuntimeException('SuiteCRM API HTTP error ' . $response->code . (is_string($detail) && $detail !== '' ? ': ' . $detail : ''));
-            }
-
-            $decoded = json_decode((string) $response->body, true);
-            if (!is_array($decoded)) {
-                throw new \RuntimeException('Invalid JSON response from SuiteCRM.');
-            }
-
-            if (!empty($decoded['error']) && is_string($decoded['error']) && empty($decoded['id'])) {
-                throw new \RuntimeException($decoded['error']);
-            }
-
-            if (isset($decoded['name'], $decoded['number']) && !isset($decoded['id']) && !isset($decoded['entry_list'])) {
-                $module = trim((string) ($restData['module_name'] ?? ''));
-                if ($module === '' && isset($restData['modules']) && is_array($restData['modules'])) {
-                    $module = implode(', ', array_map('strval', $restData['modules']));
+            try {
+                return $this->callOnce($method, $restData);
+            } catch (\RuntimeException $e) {
+                if (!$this->retryWithFreshSession($method, $restData)) {
+                    throw $e;
                 }
-                $context = $module !== ''
-                    ? ' while calling ' . $method . ' for ' . $module
-                    : ' while calling ' . $method;
-                throw new \RuntimeException(
-                    'SuiteCRM API error' . $context . ': ' . ($decoded['description'] ?? $decoded['name'])
-                );
+                $restData['session'] = $this->login();
+                return $this->callOnce($method, $restData);
             }
-
-            return $decoded;
         });
+    }
+
+    private function callOnce(string $method, array $restData): array
+    {
+        $endpoint = $this->getBaseUrl() . '/service/v4_1/rest.php';
+        $http = (new HttpFactory())->getHttp();
+        $response = $http->post($endpoint, array(
+            'method'        => $method,
+            'input_type'    => 'JSON',
+            'response_type' => 'JSON',
+            'rest_data'     => json_encode($restData),
+        ));
+
+        if ($response->code !== 200) {
+            $error = json_decode((string) $response->body, true);
+            $detail = is_array($error) ? ($error['description'] ?? $error['error'] ?? '') : '';
+            throw new \RuntimeException('SuiteCRM API HTTP error ' . $response->code . (is_string($detail) && $detail !== '' ? ': ' . $detail : ''));
+        }
+
+        $decoded = json_decode((string) $response->body, true);
+        if (!is_array($decoded)) {
+            throw new \RuntimeException('Invalid JSON response from SuiteCRM.');
+        }
+
+        if (!empty($decoded['error']) && is_string($decoded['error']) && empty($decoded['id'])) {
+            throw new \RuntimeException($decoded['error']);
+        }
+
+        if (isset($decoded['name'], $decoded['number']) && !isset($decoded['id']) && !isset($decoded['entry_list'])) {
+            $module = trim((string) ($restData['module_name'] ?? ''));
+            if ($module === '' && isset($restData['modules']) && is_array($restData['modules'])) {
+                $module = implode(', ', array_map('strval', $restData['modules']));
+            }
+            $context = $module !== ''
+                ? ' while calling ' . $method . ' for ' . $module
+                : ' while calling ' . $method;
+            throw new \RuntimeException(
+                'SuiteCRM API error' . $context . ': ' . ($decoded['description'] ?? $decoded['name'])
+            );
+        }
+
+        return $decoded;
+    }
+
+    /** Drops a possibly stale cached session and allows one retry for read-only calls. */
+    private function retryWithFreshSession(string $method, array $restData): bool
+    {
+        if ($method === 'login' || !$this->sessionFromCache || empty($restData['session'])
+            || !in_array($method, self::READ_METHODS, true)) {
+            return false;
+        }
+
+        $this->sessionFromCache = false;
+        $this->sessionId = null;
+        $this->forgetCachedSession();
+
+        return true;
     }
 
     private function timeSuiteCrmCall(string $operation, string $module, callable $callback): array
@@ -150,6 +185,13 @@ class SuiteCrmClient
             return $this->sessionId;
         }
 
+        $cached = $this->getCachedSession();
+        if ($cached !== null) {
+            $this->sessionId = $cached;
+            $this->sessionFromCache = true;
+            return $cached;
+        }
+
         $res = $this->call('login', array(
             'user_auth' => array(
                 'user_name' => (string) $this->params->get('suitecrm_user', ''),
@@ -163,7 +205,92 @@ class SuiteCrmClient
         }
 
         $this->sessionId = (string) $res['id'];
+        $this->storeCachedSession($this->sessionId);
         return $this->sessionId;
+    }
+
+    private function sessionCacheKey(): string
+    {
+        return 'crm_event.suitecrm.session.' . md5(
+            $this->getBaseUrl() . '|'
+            . (string) $this->params->get('suitecrm_user', '') . '|'
+            . md5((string) $this->params->get('suitecrm_password', ''))
+        );
+    }
+
+    private function cache()
+    {
+        try {
+            return Factory::getContainer()->get(CacheControllerFactoryInterface::class)->create();
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    private function getCachedSession(): ?string
+    {
+        try {
+            $cache = $this->cache();
+            if ($cache === null) {
+                return null;
+            }
+            $data = $cache->get($this->sessionCacheKey());
+            return is_string($data) && $data !== '' ? $data : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    private function storeCachedSession(string $sessionId): void
+    {
+        try {
+            $cache = $this->cache();
+            if ($cache === null) {
+                return;
+            }
+            $cache->setLifeTime(self::SESSION_CACHE_TTL);
+            $cache->store($sessionId, $this->sessionCacheKey());
+        } catch (\Throwable $e) {
+        }
+    }
+
+    private function forgetCachedSession(): void
+    {
+        try {
+            $cache = $this->cache();
+            if ($cache !== null) {
+                $cache->remove($this->sessionCacheKey());
+            }
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /** Serves public read-only data from the Joomla cache for a short TTL. */
+    private function cachedPublic(string $what, array $args, callable $callback): array
+    {
+        $key = 'crm_event.public.' . $what . '.' . md5((string) json_encode($args));
+        $cache = $this->cache();
+        if ($cache !== null) {
+            try {
+                $hit = $cache->get($key);
+                if (is_array($hit)) {
+                    return $hit;
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        $result = $callback();
+
+        if ($cache !== null && is_array($result)) {
+            try {
+                $cache->setLifeTime(self::PUBLIC_CACHE_TTL);
+                $cache->store($result, $key);
+            } catch (\Throwable $e) {
+            }
+        }
+
+        return $result;
     }
 
     private function flattenEntryList(array $apiResponse): array
@@ -591,6 +718,13 @@ class SuiteCrmClient
 
     public function getPublicEvents(): array
     {
+        return $this->cachedPublic('events', array(), function (): array {
+            return $this->loadPublicEvents();
+        });
+    }
+
+    private function loadPublicEvents(): array
+    {
         $session = $this->login();
         $res = $this->call('get_entry_list', array(
             'session'                   => $session,
@@ -619,6 +753,13 @@ class SuiteCrmClient
 
     public function getPublicPackages(): array
     {
+        return $this->cachedPublic('packages', array(), function (): array {
+            return $this->loadPublicPackages();
+        });
+    }
+
+    private function loadPublicPackages(): array
+    {
         $packages = $this->getEntryList(
             'ev_Packages',
             "ev_packages.status = 'Active'",
@@ -643,6 +784,13 @@ class SuiteCrmClient
     }
 
     public function getPublicPackage(string $packageId, bool $allowInactive = false): array
+    {
+        return $this->cachedPublic('package', array($packageId, $allowInactive), function () use ($packageId, $allowInactive): array {
+            return $this->loadPublicPackage($packageId, $allowInactive);
+        });
+    }
+
+    private function loadPublicPackage(string $packageId, bool $allowInactive = false): array
     {
         $id = preg_replace('/[^a-zA-Z0-9\-]/', '', $packageId);
         if ($id === '') {

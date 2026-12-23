@@ -14,8 +14,13 @@ use Alliance\CrmEvent\Compat\Params;
 
 class SuiteCrmClient
 {
+    private const SESSION_CACHE_TTL = 3600;
+    private const PUBLIC_CACHE_TTL = 120;
+    private const READ_METHODS = array('get_entry_list', 'get_entry', 'search_by_module');
+
     private Params $params;
     private ?string $sessionId = null;
+    private bool $sessionFromCache = false;
 
     public function __construct(?Params $params = null)
     {
@@ -62,6 +67,19 @@ class SuiteCrmClient
 
     private function call(string $method, array $restData): array
     {
+        try {
+            return $this->callOnce($method, $restData);
+        } catch (\RuntimeException $e) {
+            if (!$this->retryWithFreshSession($method, $restData)) {
+                throw $e;
+            }
+            $restData['session'] = $this->login();
+            return $this->callOnce($method, $restData);
+        }
+    }
+
+    private function callOnce(string $method, array $restData): array
+    {
         $endpoint = $this->getBaseUrl() . '/service/v4_1/rest.php';
         $http = new Http();
         $response = $http->post($endpoint, array(
@@ -104,10 +122,32 @@ class SuiteCrmClient
         return $decoded;
     }
 
+    /** Drops a possibly stale cached session and allows one retry for read-only calls. */
+    private function retryWithFreshSession(string $method, array $restData): bool
+    {
+        if ($method === 'login' || !$this->sessionFromCache || empty($restData['session'])
+            || !in_array($method, self::READ_METHODS, true)) {
+            return false;
+        }
+
+        $this->sessionFromCache = false;
+        $this->sessionId = null;
+        $this->forgetCachedSession();
+
+        return true;
+    }
+
     private function login(): string
     {
         if ($this->sessionId !== null) {
             return $this->sessionId;
+        }
+
+        $cached = $this->getCachedSession();
+        if ($cached !== null) {
+            $this->sessionId = $cached;
+            $this->sessionFromCache = true;
+            return $cached;
         }
 
         $res = $this->call('login', array(
@@ -123,7 +163,62 @@ class SuiteCrmClient
         }
 
         $this->sessionId = (string) $res['id'];
+        $this->storeCachedSession($this->sessionId);
         return $this->sessionId;
+    }
+
+    private function sessionCacheKey(): string
+    {
+        return 'crmevent_sc_' . md5(
+            $this->getBaseUrl() . '|'
+            . (string) $this->params->get('suitecrm_user', '') . '|'
+            . md5((string) $this->params->get('suitecrm_password', ''))
+        );
+    }
+
+    private function getCachedSession(): ?string
+    {
+        if (!function_exists('get_transient')) {
+            return null;
+        }
+        $data = get_transient($this->sessionCacheKey());
+
+        return is_string($data) && $data !== '' ? $data : null;
+    }
+
+    private function storeCachedSession(string $sessionId): void
+    {
+        if (function_exists('set_transient')) {
+            set_transient($this->sessionCacheKey(), $sessionId, self::SESSION_CACHE_TTL);
+        }
+    }
+
+    private function forgetCachedSession(): void
+    {
+        if (function_exists('delete_transient')) {
+            delete_transient($this->sessionCacheKey());
+        }
+    }
+
+    /** Serves public read-only data from transients for a short TTL. */
+    private function cachedPublic(string $what, array $args, callable $callback): array
+    {
+        if (!function_exists('get_transient') || !function_exists('set_transient')) {
+            return $callback();
+        }
+        $key = 'crmevent_pub_' . $what . '_' . md5((string) json_encode($args));
+        $hit = get_transient($key);
+        if (is_array($hit)) {
+            return $hit;
+        }
+
+        $result = $callback();
+
+        if (is_array($result)) {
+            set_transient($key, $result, self::PUBLIC_CACHE_TTL);
+        }
+
+        return $result;
     }
 
     private function flattenEntryList(array $apiResponse): array
@@ -460,6 +555,13 @@ class SuiteCrmClient
 
     public function getPublicEvents(): array
     {
+        return $this->cachedPublic('events', array(), function (): array {
+            return $this->loadPublicEvents();
+        });
+    }
+
+    private function loadPublicEvents(): array
+    {
         $session = $this->login();
         $res = $this->call('get_entry_list', array(
             'session'                   => $session,
@@ -488,6 +590,13 @@ class SuiteCrmClient
 
     public function getPublicPackages(): array
     {
+        return $this->cachedPublic('packages', array(), function (): array {
+            return $this->loadPublicPackages();
+        });
+    }
+
+    private function loadPublicPackages(): array
+    {
         $packages = $this->getEntryList(
             'ev_Packages',
             "ev_packages.status = 'Active'",
@@ -512,6 +621,13 @@ class SuiteCrmClient
     }
 
     public function getPublicPackage(string $packageId, bool $allowInactive = false): array
+    {
+        return $this->cachedPublic('package', array($packageId, $allowInactive), function () use ($packageId, $allowInactive): array {
+            return $this->loadPublicPackage($packageId, $allowInactive);
+        });
+    }
+
+    private function loadPublicPackage(string $packageId, bool $allowInactive = false): array
     {
         $id = preg_replace('/[^a-zA-Z0-9\-]/', '', $packageId);
         if ($id === '') {
