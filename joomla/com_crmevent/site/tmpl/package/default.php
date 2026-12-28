@@ -6,6 +6,7 @@
 
 defined('_JEXEC') or die;
 
+use Alliance\Component\Crmevent\Site\Helper\RegistrationFields;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\HTML\HTMLHelper;
@@ -167,16 +168,20 @@ unset($eventData);
                                 <input type="email" name="email" id="crmevent-package-email" class="form-control form-control-sm" required>
                             </div>
                             <div class="row g-2">
-                                <div class="col-6">
+                                <div class="<?php echo RegistrationFields::showBadgeName() ? 'col-6' : 'col-12'; ?>">
                                     <label for="crmevent-package-phone" class="form-label small"><?php echo Text::_('COM_CRMEVENT_PHONE'); ?></label>
                                     <input type="tel" name="phone" id="crmevent-package-phone" class="form-control form-control-sm">
                                 </div>
-                                <div class="col-6">
-                                    <label for="crmevent-package-badge" class="form-label small"><?php echo Text::_('COM_CRMEVENT_BADGE_NAME'); ?></label>
-                                    <input type="text" name="badge_name" id="crmevent-package-badge" class="form-control form-control-sm">
-                                </div>
+                                <?php if (RegistrationFields::showBadgeName()) : ?>
+                                    <div class="col-6">
+                                        <label for="crmevent-package-badge" class="form-label small"><?php echo Text::_('COM_CRMEVENT_BADGE_NAME'); ?></label>
+                                        <input type="text" name="badge_name" id="crmevent-package-badge" class="form-control form-control-sm">
+                                    </div>
+                                <?php endif; ?>
                             </div>
                         </div>
+
+                        <?php RegistrationFields::render(); ?>
 
                         <?php if ($paymentGateway === 'stripe') : ?>
                             <div id="crmevent-package-payment" class="border-top pt-3 mb-3" style="display:none">

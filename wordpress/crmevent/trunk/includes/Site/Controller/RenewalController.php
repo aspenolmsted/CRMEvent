@@ -11,7 +11,6 @@ defined('ABSPATH') || exit;
 use Alliance\CrmEvent\Compat\BaseController;
 use Alliance\CrmEvent\Compat\ComponentHelper;
 use Alliance\CrmEvent\Compat\Session;
-use Alliance\CrmEvent\Compat\Text;
 use Alliance\CrmEvent\Compat\Route;
 use Alliance\CrmEvent\Site\Helper\EmbeddedRenewalPayment;
 use Alliance\CrmEvent\Site\Helper\StripeRenewalIntentGateway;
@@ -115,7 +114,7 @@ class RenewalController extends BaseController
     public function embeddedStart(): bool
     {
         if ($this->app->input->getMethod() !== 'POST' || !Session::checkToken()) {
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_INVALID_SECURITY'), 'error');
+            $this->app->enqueueMessage(__('Invalid security token. Please try again.', 'crmevent'), 'error');
             $this->returnToSubscriptions();
 
             return false;
@@ -141,7 +140,7 @@ class RenewalController extends BaseController
                 $returnUrl
             );
             if ($result['status'] === 'confirmed') {
-                $this->app->enqueueMessage(Text::_('COM_CRMEVENT_RENEWAL_CONFIRMED'), 'success');
+                $this->app->enqueueMessage(__('The subscription renewal is confirmed.', 'crmevent'), 'success');
                 $this->returnToSubscriptions();
 
                 return true;
@@ -166,7 +165,7 @@ class RenewalController extends BaseController
             throw new \RuntimeException('Unexpected renewal payment result.');
         } catch (\Throwable $e) {
             $this->logFailure('start', $payment ? $payment->getDiagnosticStage() : 'payment_initialization', $e);
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_RENEWAL_NEEDS_SUPPORT'), 'error');
+            $this->app->enqueueMessage(__('The renewal could not be verified. Contact the event organizer; do not retry.', 'crmevent'), 'error');
             $this->returnToSubscriptions();
 
             return false;
@@ -176,7 +175,7 @@ class RenewalController extends BaseController
     public function embeddedComplete(): bool
     {
         if (!in_array($this->app->input->getMethod(), array('GET', 'POST'), true) || !Session::checkToken()) {
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_RENEWAL_NEEDS_SUPPORT'), 'error');
+            $this->app->enqueueMessage(__('The renewal could not be verified. Contact the event organizer; do not retry.', 'crmevent'), 'error');
             $this->returnToSubscriptions();
 
             return false;
@@ -191,13 +190,13 @@ class RenewalController extends BaseController
             $returnUrl = $this->returnUrl($subscriptionId, $token);
             $payment = $this->payment(false);
             $payment->completeEmbedded($email, $subscriptionId, $intentId, $returnUrl);
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_RENEWAL_CONFIRMED'), 'success');
+            $this->app->enqueueMessage(__('The subscription renewal is confirmed.', 'crmevent'), 'success');
             $this->returnToSubscriptions();
 
             return true;
         } catch (\Throwable $e) {
             $this->logFailure('complete', $payment ? $payment->getDiagnosticStage() : 'payment_initialization', $e);
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_RENEWAL_NEEDS_SUPPORT'), 'error');
+            $this->app->enqueueMessage(__('The renewal could not be verified. Contact the event organizer; do not retry.', 'crmevent'), 'error');
             $this->returnToSubscriptions();
 
             return false;

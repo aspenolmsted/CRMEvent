@@ -1175,6 +1175,7 @@ class SuiteCrmClient
                     'email' => $email,
                     'phone' => $phone,
                     'badge_name' => $badgeName,
+                    'custom_fields' => (array) ($payload['custom_fields'] ?? array()),
                     'package_subscription_id' => $subscriptionId,
                 );
                 $registrationPayload[$perSeatPackageTypes ? 'ticket_type_ids_by_seat' : 'package_ticket_types_auto'] =
@@ -1721,6 +1722,14 @@ class SuiteCrmClient
         );
         if ($packageSubscriptionId !== '') {
             $registrationFields[] = array('name' => 'package_subscription_id', 'value' => $packageSubscriptionId);
+        }
+        foreach ((array) ($payload['custom_fields'] ?? array()) as $cfName => $cfValue) {
+            $cfName  = (string) $cfName;
+            $cfValue = is_scalar($cfValue) ? trim((string) $cfValue) : '';
+            if ($cfName === '' || !preg_match('/^[a-zA-Z0-9_]+$/', $cfName) || $cfValue === '') {
+                continue;
+            }
+            $registrationFields[] = array('name' => $cfName, 'value' => $cfValue);
         }
 
         $res = $this->call('set_entry', array(

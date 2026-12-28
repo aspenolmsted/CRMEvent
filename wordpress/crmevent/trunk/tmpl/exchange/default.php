@@ -9,7 +9,6 @@ defined('ABSPATH') || exit;
 use Alliance\CrmEvent\Compat\ComponentHelper;
 use Alliance\CrmEvent\Compat\HTMLHelper;
 use Alliance\CrmEvent\Compat\Route;
-use Alliance\CrmEvent\Compat\Text;
 
 $crmeventParams = ComponentHelper::getParams('com_crmevent');
 $crmeventPaymentGateway = strtolower(trim((string) $crmeventParams->get('payment_gateway', 'none')));
@@ -25,16 +24,16 @@ $crmeventEventName = (string) ($crmeventEvent['name'] ?? '');
 $crmeventOldPrice = (float) ($crmeventSource['price'] ?? 0);
 ?>
 <div class="com-crmevent-exchange container my-4">
-    <h1 class="h3 mb-4"><?php echo esc_html(Text::_('COM_CRMEVENT_EXCHANGE_TITLE')); ?></h1>
+    <h1 class="h3 mb-4"><?php echo esc_html(__('Exchange Ticket', 'crmevent')); ?></h1>
 
     <?php if (!$this->isLoggedIn) : ?>
-        <div class="alert alert-info"><?php echo esc_html(Text::_('COM_CRMEVENT_LOGIN_EXCHANGE')); ?></div>
+        <div class="alert alert-info"><?php echo esc_html(__('Log in to exchange a ticket.', 'crmevent')); ?></div>
     <?php elseif (empty($crmeventSource)) : ?>
-        <a class="btn btn-outline-secondary" href="<?php echo esc_url(Route::_('index.php?option=com_crmevent&view=tickets')); ?>"><?php echo esc_html(Text::_('COM_CRMEVENT_BACK_MY_TICKETS')); ?></a>
+        <a class="btn btn-outline-secondary" href="<?php echo esc_url(Route::_('index.php?option=com_crmevent&view=tickets')); ?>"><?php echo esc_html(__('Back to My Tickets', 'crmevent')); ?></a>
     <?php else : ?>
         <div class="card mb-4">
             <div class="card-body">
-                <h2 class="h5"><?php echo esc_html(Text::_('COM_CRMEVENT_CURRENT_TICKET')); ?></h2>
+                <h2 class="h5"><?php echo esc_html(__('Current ticket', 'crmevent')); ?></h2>
                 <div><?php echo esc_html((string) ($crmeventSource['event_name'] ?? '')); ?></div>
                 <?php if (!empty($crmeventSource['event_date'])) : ?><div><?php echo esc_html((string) $crmeventSource['event_date']); ?><?php echo !empty($crmeventSource['timeslot_start']) ? ' UTC' : ''; ?></div><?php endif; ?>
                 <div class="text-muted">
@@ -50,10 +49,10 @@ $crmeventOldPrice = (float) ($crmeventSource['price'] ?? 0);
                 <input type="hidden" name="view" value="exchange">
                 <input type="hidden" name="registration_id" value="<?php echo esc_attr((string) $crmeventSource['registration_id']); ?>">
                 <input type="hidden" name="seat_id" value="<?php echo esc_attr((string) $crmeventSource['seat_id']); ?>">
-                <label for="crmevent-target-event" class="form-label"><?php echo esc_html(Text::_('COM_CRMEVENT_UPCOMING_EVENT')); ?></label>
+                <label for="crmevent-target-event" class="form-label"><?php echo esc_html(__('Exchange to upcoming event', 'crmevent')); ?></label>
                 <div class="d-flex gap-2">
                     <select id="crmevent-target-event" name="target_event_id" class="form-select" required>
-                        <option value=""><?php echo esc_html(Text::_('COM_CRMEVENT_SELECT_EVENT')); ?></option>
+                        <option value=""><?php echo esc_html(__('Select an event', 'crmevent')); ?></option>
                         <?php foreach ($this->events as $crmeventTargetEvent) : ?>
                             <option value="<?php echo esc_attr((string) $crmeventTargetEvent['id']); ?>"
                                 <?php selected((string) $crmeventTargetEvent['id'], $this->targetEventId); ?>>
@@ -61,7 +60,7 @@ $crmeventOldPrice = (float) ($crmeventSource['price'] ?? 0);
                             </option>
                         <?php endforeach; ?>
                     </select>
-                    <button class="btn btn-outline-primary" type="submit"><?php echo esc_html(Text::_('COM_CRMEVENT_LOAD_SEATS')); ?></button>
+                    <button class="btn btn-outline-primary" type="submit"><?php echo esc_html(__('Load seats', 'crmevent')); ?></button>
                 </div>
             </div>
         </form>
@@ -76,7 +75,7 @@ $crmeventOldPrice = (float) ($crmeventSource['price'] ?? 0);
             }));
             ?>
             <?php if (empty($crmeventAvailableSeats) || empty($crmeventTicketTypes)) : ?>
-                <div class="alert alert-info"><?php echo esc_html(Text::_('COM_CRMEVENT_NO_AVAILABLE_SEATS')); ?></div>
+                <div class="alert alert-info"><?php echo esc_html(__('This event currently has no available seats or active ticket types.', 'crmevent')); ?></div>
             <?php else : ?>
                 <form id="crmevent-exchange-form" action="<?php echo esc_url(Route::_('index.php?option=com_crmevent&task=ticket.exchange')); ?>" method="post" class="card">
                     <div class="card-body">
@@ -97,7 +96,7 @@ $crmeventOldPrice = (float) ($crmeventSource['price'] ?? 0);
                         <?php endif; ?>
 
                         <div class="mb-3">
-                            <label for="crmevent-target-seat" class="form-label"><?php echo esc_html(Text::_('COM_CRMEVENT_REPLACEMENT_SEAT')); ?></label>
+                            <label for="crmevent-target-seat" class="form-label"><?php echo esc_html(__('Available replacement seat', 'crmevent')); ?></label>
                             <select id="crmevent-target-seat" name="target_seat_id" class="form-select" required>
                                 <?php foreach ($crmeventAvailableSeats as $crmeventSeat) : ?>
                                     <?php $crmeventSeatType = trim((string) ($crmeventSeat['seat_type'] ?? '')) ?: 'Standard'; ?>
@@ -110,7 +109,7 @@ $crmeventOldPrice = (float) ($crmeventSource['price'] ?? 0);
                         </div>
 
                         <div class="mb-3">
-                            <label for="crmevent-target-ticket-type" class="form-label"><?php echo esc_html(Text::_('COM_CRMEVENT_TICKET_TYPE')); ?></label>
+                            <label for="crmevent-target-ticket-type" class="form-label"><?php echo esc_html(__('Ticket type', 'crmevent')); ?></label>
                             <select id="crmevent-target-ticket-type" name="target_ticket_type_id" class="form-select" required>
                                 <?php foreach ($crmeventTicketTypes as $crmeventTicketType) : ?>
                                     <?php
@@ -130,26 +129,26 @@ $crmeventOldPrice = (float) ($crmeventSource['price'] ?? 0);
                         </div>
 
                         <div class="border-top pt-3 mb-3">
-                            <div><strong><?php echo esc_html(Text::_('COM_CRMEVENT_ADDITIONAL_PAYMENT')); ?></strong> <span id="crmevent-exchange-due"></span></div>
+                            <div><strong><?php echo esc_html(__('Additional payment:', 'crmevent')); ?></strong> <span id="crmevent-exchange-due"></span></div>
                             <div id="crmevent-exchange-donation" class="text-muted small"></div>
-                            <div class="small text-muted"><?php echo esc_html(Text::_('COM_CRMEVENT_ORIGINAL_VALUE_APPLIED')); ?></div>
+                            <div class="small text-muted"><?php echo esc_html(__('The original ticket value is applied. Any lower-priced difference is donated; no refunds are issued.', 'crmevent')); ?></div>
                         </div>
 
                         <?php if ($crmeventPaymentGateway === 'none') : ?>
-                            <div class="alert alert-warning"><?php echo esc_html(Text::_('COM_CRMEVENT_GATEWAY_NOT_CONFIGURED')); ?></div>
+                            <div class="alert alert-warning"><?php echo esc_html(__('A payment gateway is not configured. Exchanges that require an additional payment cannot be completed.', 'crmevent')); ?></div>
                         <?php elseif ($crmeventPaymentGateway === 'stripe' && $crmeventStripePubKey === '') : ?>
-                            <div class="alert alert-warning"><?php echo esc_html(Text::_('COM_CRMEVENT_STRIPE_NOT_CONFIGURED')); ?></div>
+                            <div class="alert alert-warning"><?php echo esc_html(__('Stripe is selected, but its publishable key is not configured. Exchanges requiring payment cannot be completed.', 'crmevent')); ?></div>
                         <?php endif; ?>
 
                         <?php if ($crmeventPaymentGateway === 'stripe' && $crmeventStripePubKey !== '') : ?>
                             <div id="crmevent-payment-section" class="mb-3" style="display:none;">
-                                <label for="crmevent-card-element" class="form-label"><?php echo esc_html(Text::_('COM_CRMEVENT_CREDIT_CARD_DIFFERENCE')); ?></label>
+                                <label for="crmevent-card-element" class="form-label"><?php echo esc_html(__('Credit card for price difference', 'crmevent')); ?></label>
                                 <div id="crmevent-card-element" class="form-control py-2"></div>
                                 <div id="crmevent-card-errors" class="text-danger small mt-1" role="alert"></div>
                             </div>
                         <?php endif; ?>
 
-                        <button type="submit" class="btn btn-primary" id="crmevent-exchange-submit"><?php echo esc_html(Text::_('COM_CRMEVENT_CONFIRM_EXCHANGE')); ?></button>
+                        <button type="submit" class="btn btn-primary" id="crmevent-exchange-submit"><?php echo esc_html(__('Confirm exchange', 'crmevent')); ?></button>
                         <?php echo HTMLHelper::_('form.token'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- HTMLHelper returns WordPress-generated nonce field markup. ?>
                     </div>
                 </form>

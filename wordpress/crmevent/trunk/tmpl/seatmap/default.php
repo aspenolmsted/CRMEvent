@@ -13,8 +13,8 @@ defined('ABSPATH') || exit;
 use Alliance\CrmEvent\Compat\ComponentHelper;
 use Alliance\CrmEvent\Compat\HTMLHelper;
 use Alliance\CrmEvent\Compat\Route;
-use Alliance\CrmEvent\Compat\Text;
 use Alliance\CrmEvent\Compat\Uri;
+use Alliance\CrmEvent\Site\Helper\RegistrationFields;
 
 $crmeventParams = ComponentHelper::getParams('com_crmevent');
 $crmeventPaymentGateway = strtolower(trim((string) $crmeventParams->get('payment_gateway', 'stripe')));
@@ -183,16 +183,20 @@ $crmeventEventId = (string) ($crmeventEvent['id'] ?? '');
                             </div>
 
                             <div class="row g-2">
-                                <div class="col-6">
+                                <div class="<?php echo RegistrationFields::showBadgeName() ? 'col-6' : 'col-12'; ?>">
                                     <label for="crmevent-phone" class="form-label small fw-semibold mb-1">Phone</label>
                                     <input type="tel" name="phone" id="crmevent-phone" class="form-control form-control-sm">
                                 </div>
-                                <div class="col-6">
-                                    <label for="crmevent-badge-name" class="form-label small fw-semibold mb-1">Badge Name</label>
-                                    <input type="text" name="badge_name" id="crmevent-badge-name" class="form-control form-control-sm">
-                                </div>
+                                <?php if (RegistrationFields::showBadgeName()) : ?>
+                                    <div class="col-6">
+                                        <label for="crmevent-badge-name" class="form-label small fw-semibold mb-1">Badge Name</label>
+                                        <input type="text" name="badge_name" id="crmevent-badge-name" class="form-control form-control-sm">
+                                    </div>
+                                <?php endif; ?>
                             </div>
                         </div>
+
+                        <?php RegistrationFields::render(); ?>
 
                         <?php if ($crmeventPaymentGateway === 'stripe') : ?>
                             <div id="crmevent-payment-section" class="border-top pt-3 mb-3" style="display: none;">
@@ -207,7 +211,7 @@ $crmeventEventId = (string) ($crmeventEvent['id'] ?? '');
                         <input type="hidden" name="payment_method_token" id="crmevent-payment-token" value="">
                         <input type="hidden" name="expected_total" id="crmevent-expected-total" value="">
 
-                        <div class="d-flex justify-content-between"><span><?php echo esc_html(Text::_('COM_CRMEVENT_FEES')); ?></span><span id="crmevent-fee">$0.00</span></div>
+                        <div class="d-flex justify-content-between"><span><?php echo esc_html(__('Fees', 'crmevent')); ?></span><span id="crmevent-fee">$0.00</span></div>
                         <div class="d-flex justify-content-between align-items-center border-top pt-3 mb-3">
                             <span class="fw-semibold">Total</span>
                             <span class="fs-5 fw-bold" id="crmevent-total-price">$0.00</span>

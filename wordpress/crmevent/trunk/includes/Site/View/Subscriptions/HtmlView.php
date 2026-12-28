@@ -38,7 +38,7 @@ class HtmlView extends BaseHtmlView
         if ($this->isLoggedIn) {
             $this->accountEmail = trim((string) $identity->email);
             if (!filter_var($this->accountEmail, FILTER_VALIDATE_EMAIL)) {
-                $this->loadError = 'COM_CRMEVENT_SUBSCRIPTIONS_INVALID_EMAIL';
+                $this->loadError = __('Your account does not have a valid email address.', 'crmevent');
             } else {
                 try {
                     $lookup = (new SuiteCrmClient())->getMySubscriptionLookup($this->accountEmail, $this->renewalsEnabled);
@@ -46,7 +46,7 @@ class HtmlView extends BaseHtmlView
                     $this->renewalFieldsAvailable = $lookup['renewal_fields_available'];
                     $this->renewalFieldsError = $lookup['renewal_fields_error'];
                 } catch (\Throwable $e) {
-                    $this->loadError = 'COM_CRMEVENT_SUBSCRIPTIONS_LOAD_FAILED';
+                    $this->loadError = __('Unable to load your subscriptions.', 'crmevent');
                     if (current_user_can('manage_options')) {
                         $this->loadErrorDetail = $e->getMessage();
                     }

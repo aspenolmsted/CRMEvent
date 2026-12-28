@@ -9,8 +9,8 @@ defined('ABSPATH') || exit;
 use Alliance\CrmEvent\Compat\ComponentHelper;
 use Alliance\CrmEvent\Compat\HTMLHelper;
 use Alliance\CrmEvent\Compat\Route;
-use Alliance\CrmEvent\Compat\Text;
 use Alliance\CrmEvent\Compat\Uri;
+use Alliance\CrmEvent\Site\Helper\RegistrationFields;
 
 $crmeventPackage = $this->package ?? null;
 if (!is_array($crmeventPackage)) {
@@ -19,9 +19,9 @@ if (!is_array($crmeventPackage)) {
         ?>
         <div class="container my-4">
             <div class="alert alert-info">
-                <?php echo esc_html(Text::_('COM_CRMEVENT_LOGIN_PACKAGE_MAPS')); ?>
+                <?php echo esc_html(__('Log in with the email address used to purchase this package to view its seating maps.', 'crmevent')); ?>
                 <a href="<?php echo esc_url(Route::_('index.php?option=com_users&view=login&return=' . $crmeventReturnUrl)); ?>">
-                    <?php echo esc_html(Text::_('COM_CRMEVENT_LOGIN')); ?>
+                    <?php echo esc_html(__('Log in', 'crmevent')); ?>
                 </a>
             </div>
         </div>
@@ -29,7 +29,7 @@ if (!is_array($crmeventPackage)) {
     } else {
         ?>
         <div class="container my-4">
-            <div class="alert alert-warning"><?php echo esc_html(Text::_('COM_CRMEVENT_PACKAGE_UNAVAILABLE')); ?></div>
+            <div class="alert alert-warning"><?php echo esc_html(__('This package or subscription is unavailable.', 'crmevent')); ?></div>
         </div>
         <?php
     }
@@ -73,23 +73,23 @@ unset($crmeventEventData);
 ?>
 <div class="com-crmevent-package container my-4">
     <div class="mb-3">
-        <a href="<?php echo esc_url(Route::_('index.php?option=com_crmevent&view=packages')); ?>" class="small">&larr; <?php echo esc_html(Text::_('COM_CRMEVENT_ALL_PACKAGES')); ?></a>
+        <a href="<?php echo esc_url(Route::_('index.php?option=com_crmevent&view=packages')); ?>" class="small">&larr; <?php echo esc_html(__('All packages', 'crmevent')); ?></a>
         <h1 class="h3 mt-2"><?php echo esc_html((string) ($crmeventPackage['name'] ?? '')); ?></h1>
         <?php if (!empty($crmeventPackage['description'])) : ?>
             <p class="text-muted"><?php echo nl2br(esc_html((string) $crmeventPackage['description'])); ?></p>
         <?php endif; ?>
         <?php if (!empty($crmeventPackage['prorated'])) : ?>
-            <div class="alert alert-info py-2"><?php echo esc_html(Text::_('COM_CRMEVENT_PACKAGE_PRORATED')); ?></div>
+            <div class="alert alert-info py-2"><?php echo esc_html(__('Prorated: Events that have started are excluded; the total is based on the remaining event prices.', 'crmevent')); ?></div>
         <?php endif; ?>
         <?php if (!empty($crmeventPackage['overlay_eligible'])) : ?>
-            <div class="alert alert-info py-2"><?php echo esc_html(Text::_('COM_CRMEVENT_PACKAGE_OVERLAY_INFO')); ?></div>
+            <div class="alert alert-info py-2"><?php echo esc_html(__('This package shares a venue and layout. The map compares seat availability across events; select the same number of seats for each included event.', 'crmevent')); ?></div>
         <?php else : ?>
-            <div class="alert alert-info py-2"><?php echo esc_html(Text::_('COM_CRMEVENT_PACKAGE_INDIVIDUAL_MAPS_INFO')); ?></div>
+            <div class="alert alert-info py-2"><?php echo esc_html(__('This package includes different venue maps. Choose an event above to select its seats; the same seat quantity is required for every selected event.', 'crmevent')); ?></div>
         <?php endif; ?>
         <?php if ((int) ($crmeventPackage['minimum_programs'] ?? 0) > 0) : ?>
             <div class="alert alert-secondary py-2 mb-0">
-                <?php echo esc_html(Text::sprintf(
-                    'COM_CRMEVENT_PACKAGE_PROGRAM_RULE',
+                <?php // translators: %d is the minimum number of distinct programs. ?>
+                <?php echo esc_html(sprintf(__('Select at least %d different programs. You may select only one event from each program.', 'crmevent'),
                     (int) $crmeventPackage['minimum_programs']
                 )); ?>
             </div>
@@ -114,9 +114,9 @@ unset($crmeventEventData);
                     <div id="crmevent-package-area-nav" class="d-flex flex-wrap gap-2 mt-2"></div>
                 </div>
                 <div class="card-footer bg-white small">
-                    <span class="me-3"><span class="badge" style="background:#10b981">&nbsp;</span> <?php echo esc_html(Text::_('COM_CRMEVENT_AVAILABLE')); ?></span>
-                    <span class="me-3"><span class="badge" style="background:#2563eb">&nbsp;</span> <?php echo esc_html(Text::_('COM_CRMEVENT_SELECTED')); ?></span>
-                    <span><span class="badge" style="background:#94a3b8">&nbsp;</span> <?php echo esc_html(Text::_('COM_CRMEVENT_UNAVAILABLE')); ?></span>
+                    <span class="me-3"><span class="badge" style="background:#10b981">&nbsp;</span> <?php echo esc_html(__('Available', 'crmevent')); ?></span>
+                    <span class="me-3"><span class="badge" style="background:#2563eb">&nbsp;</span> <?php echo esc_html(__('Selected', 'crmevent')); ?></span>
+                    <span><span class="badge" style="background:#94a3b8">&nbsp;</span> <?php echo esc_html(__('Unavailable', 'crmevent')); ?></span>
                     <div id="crmevent-package-overlay-legend" class="d-flex flex-wrap gap-2 mt-2"></div>
                 </div>
             </div>
@@ -125,26 +125,26 @@ unset($crmeventEventData);
         <div class="col-lg-4">
             <?php if ($this->isSubscriberView) : ?>
                 <div class="card shadow-sm">
-                    <div class="card-header bg-white fw-semibold"><?php echo esc_html(Text::_('COM_CRMEVENT_PACKAGE_SUBSCRIPTION')); ?></div>
+                    <div class="card-header bg-white fw-semibold"><?php echo esc_html(__('Your package subscription', 'crmevent')); ?></div>
                     <div class="card-body">
-                        <p><?php echo esc_html(Text::_('COM_CRMEVENT_PACKAGE_SUBSCRIBER_VIEW')); ?></p>
-                        <p class="mb-1"><strong><?php echo esc_html(Text::_('COM_CRMEVENT_STATUS')); ?></strong>
+                        <p><?php echo esc_html(__('Your event registrations are shown on the map. Manage each ticket from My Tickets.', 'crmevent')); ?></p>
+                        <p class="mb-1"><strong><?php echo esc_html(__('Status:', 'crmevent')); ?></strong>
                             <?php echo esc_html((string) ($crmeventPackage['subscription']['subscription_status'] ?? '')); ?>
                         </p>
-                        <p><strong><?php echo esc_html(Text::_('COM_CRMEVENT_PACKAGE_SEATS_PER_EVENT')); ?></strong>
+                        <p><strong><?php echo esc_html(__('Seats per event:', 'crmevent')); ?></strong>
                             <?php echo (int) ($crmeventPackage['subscription']['quantity'] ?? 0); ?>
                         </p>
                         <a class="btn btn-outline-primary" href="<?php echo esc_url(Route::_('index.php?option=com_crmevent&view=tickets')); ?>">
-                            <?php echo esc_html(Text::_('COM_CRMEVENT_MY_TICKETS')); ?>
+                            <?php echo esc_html(__('My Tickets', 'crmevent')); ?>
                         </a>
                     </div>
                 </div>
             <?php else : ?>
             <div class="card shadow-sm">
-                <div class="card-header bg-white fw-semibold"><?php echo esc_html(Text::_('COM_CRMEVENT_PACKAGE_SELECTION')); ?></div>
+                <div class="card-header bg-white fw-semibold"><?php echo esc_html(__('Select package seats', 'crmevent')); ?></div>
                 <div class="card-body">
                     <form id="crmevent-package-form" action="<?php echo esc_url(Route::_('index.php?option=com_crmevent&task=registration.purchasePackage')); ?>" method="post">
-                        <div class="fw-semibold small mb-1"><?php echo esc_html(Text::_('COM_CRMEVENT_PACKAGE_EVENTS')); ?></div>
+                        <div class="fw-semibold small mb-1"><?php echo esc_html(__('Package events (check optional events to include them)', 'crmevent')); ?></div>
                         <ul id="crmevent-package-roster" class="list-group mb-3"></ul>
                         <div id="crmevent-package-counts" class="small mb-2"></div>
                         <div id="crmevent-package-ticket-types" class="mb-3"></div>
@@ -153,33 +153,37 @@ unset($crmeventEventData);
                         <div class="border-top pt-3 mb-3">
                             <div class="row g-2 mb-2">
                                 <div class="col-6">
-                                    <label for="crmevent-package-first-name" class="form-label small"><?php echo esc_html(Text::_('COM_CRMEVENT_FIRST_NAME')); ?> *</label>
+                                    <label for="crmevent-package-first-name" class="form-label small"><?php echo esc_html(__('First name', 'crmevent')); ?> *</label>
                                     <input type="text" name="first_name" id="crmevent-package-first-name" class="form-control form-control-sm" required>
                                 </div>
                                 <div class="col-6">
-                                    <label for="crmevent-package-last-name" class="form-label small"><?php echo esc_html(Text::_('COM_CRMEVENT_LAST_NAME')); ?> *</label>
+                                    <label for="crmevent-package-last-name" class="form-label small"><?php echo esc_html(__('Last name', 'crmevent')); ?> *</label>
                                     <input type="text" name="last_name" id="crmevent-package-last-name" class="form-control form-control-sm" required>
                                 </div>
                             </div>
                             <div class="mb-2">
-                                <label for="crmevent-package-email" class="form-label small"><?php echo esc_html(Text::_('COM_CRMEVENT_EMAIL')); ?> *</label>
+                                <label for="crmevent-package-email" class="form-label small"><?php echo esc_html(__('Email', 'crmevent')); ?> *</label>
                                 <input type="email" name="email" id="crmevent-package-email" class="form-control form-control-sm" required>
                             </div>
                             <div class="row g-2">
-                                <div class="col-6">
-                                    <label for="crmevent-package-phone" class="form-label small"><?php echo esc_html(Text::_('COM_CRMEVENT_PHONE')); ?></label>
+                                <div class="<?php echo RegistrationFields::showBadgeName() ? 'col-6' : 'col-12'; ?>">
+                                    <label for="crmevent-package-phone" class="form-label small"><?php echo esc_html(__('Phone', 'crmevent')); ?></label>
                                     <input type="tel" name="phone" id="crmevent-package-phone" class="form-control form-control-sm">
                                 </div>
-                                <div class="col-6">
-                                    <label for="crmevent-package-badge" class="form-label small"><?php echo esc_html(Text::_('COM_CRMEVENT_BADGE_NAME')); ?></label>
-                                    <input type="text" name="badge_name" id="crmevent-package-badge" class="form-control form-control-sm">
-                                </div>
+                                <?php if (RegistrationFields::showBadgeName()) : ?>
+                                    <div class="col-6">
+                                        <label for="crmevent-package-badge" class="form-label small"><?php echo esc_html(__('Badge name', 'crmevent')); ?></label>
+                                        <input type="text" name="badge_name" id="crmevent-package-badge" class="form-control form-control-sm">
+                                    </div>
+                                <?php endif; ?>
                             </div>
                         </div>
 
+                        <?php RegistrationFields::render(); ?>
+
                         <?php if ($crmeventPaymentGateway === 'stripe') : ?>
                             <div id="crmevent-package-payment" class="border-top pt-3 mb-3" style="display:none">
-                                <label class="form-label small" for="crmevent-package-card"><?php echo esc_html(Text::_('COM_CRMEVENT_CREDIT_CARD')); ?> *</label>
+                                <label class="form-label small" for="crmevent-package-card"><?php echo esc_html(__('Credit card', 'crmevent')); ?> *</label>
                                 <div id="crmevent-package-card" class="form-control form-control-sm py-2"></div>
                                 <div id="crmevent-package-card-errors" class="text-danger small mt-1" role="alert"></div>
                             </div>
@@ -193,13 +197,13 @@ unset($crmeventEventData);
                         <input type="hidden" name="timeslots_by_event" id="crmevent-package-timeslots-json" value="{}">
                         <input type="hidden" name="payment_method_token" id="crmevent-package-payment-token" value="">
                         <input type="hidden" name="expected_total" id="crmevent-package-expected-total" value="">
-                        <div class="d-flex justify-content-between"><span><?php echo esc_html(Text::_('COM_CRMEVENT_FEES')); ?></span><span id="crmevent-package-fee">$0.00</span></div>
+                        <div class="d-flex justify-content-between"><span><?php echo esc_html(__('Fees', 'crmevent')); ?></span><span id="crmevent-package-fee">$0.00</span></div>
                         <div class="d-flex justify-content-between align-items-center border-top pt-3 mb-3">
-                            <span class="fw-semibold"><?php echo esc_html(Text::_('COM_CRMEVENT_TOTAL')); ?></span>
+                            <span class="fw-semibold"><?php echo esc_html(__('Total', 'crmevent')); ?></span>
                             <span class="fs-5 fw-bold" id="crmevent-package-total">$0.00</span>
                         </div>
                         <button type="submit" id="crmevent-package-submit" class="btn btn-primary w-100" disabled>
-                            <?php echo esc_html(Text::_('COM_CRMEVENT_PURCHASE_PACKAGE')); ?>
+                            <?php echo esc_html(__('Purchase package', 'crmevent')); ?>
                         </button>
                         <?php echo HTMLHelper::_('form.token'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- HTMLHelper returns WordPress-generated nonce field markup. ?>
                     </form>
@@ -218,7 +222,7 @@ unset($crmeventEventData);
     'currency' => (string) $crmeventParams->get('currency', 'USD'),
     'gateway' => $crmeventPaymentGateway,
     'publishable_key' => $crmeventStripePubKey,
-    'overlay_label' => Text::_('COM_CRMEVENT_OVERLAY_MAP'),
-    'individual_map_label' => Text::_('COM_CRMEVENT_INDIVIDUAL_MAP'),
+    'overlay_label' => __('Overlay maps', 'crmevent'),
+    'individual_map_label' => __('Individual map', 'crmevent'),
 ), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)); ?>" hidden></div>
 <?php wp_enqueue_script('crmevent-package'); ?>

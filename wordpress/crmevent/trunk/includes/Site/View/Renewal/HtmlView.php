@@ -48,7 +48,7 @@ class HtmlView extends BaseHtmlView
             );
             $this->quote = $payment->displayQuote((string) $identity->email, $this->subscriptionId);
         } catch (\Throwable $e) {
-            $this->error = 'COM_CRMEVENT_RENEWAL_NEEDS_SUPPORT';
+            $this->error = __('The renewal could not be verified. Contact the event organizer; do not retry.', 'crmevent');
         }
 
         parent::display($tpl);

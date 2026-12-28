@@ -8,6 +8,7 @@ namespace Alliance\Component\Crmevent\Site\Controller;
 
 defined('_JEXEC') or die;
 
+use Alliance\Component\Crmevent\Site\Helper\RegistrationFields;
 use Alliance\Component\Crmevent\Site\Helper\SuiteCrmClient;
 use Alliance\Library\CrmPayments\PaymentGatewayService;
 use Joomla\CMS\Component\ComponentHelper;
@@ -75,6 +76,14 @@ class RegistrationController extends BaseController
             return false;
         }
 
+        try {
+            $customFields = RegistrationFields::collect($input);
+        } catch (\RuntimeException $e) {
+            $this->app->enqueueMessage($e->getMessage(), 'warning');
+            $this->setRedirect($redirectUrl);
+            return false;
+        }
+
         $client         = new SuiteCrmClient();
         $registrationId = '';
 
@@ -92,6 +101,7 @@ class RegistrationController extends BaseController
                 'email'                           => $email,
                 'phone'                           => $phone,
                 'badge_name'                      => $badgeName,
+                'custom_fields'                   => $customFields,
             ));
 
             $registrationId = (string) $pending['registration_id'];
@@ -297,6 +307,14 @@ class RegistrationController extends BaseController
             return false;
         }
 
+        try {
+            $customFields = RegistrationFields::collect($input);
+        } catch (\RuntimeException $e) {
+            $this->app->enqueueMessage($e->getMessage(), 'warning');
+            $this->setRedirect($redirectUrl);
+            return false;
+        }
+
         $client = new SuiteCrmClient();
         $pending = null;
         try {
@@ -311,6 +329,7 @@ class RegistrationController extends BaseController
                 'email' => trim($input->getString('email', '')),
                 'phone' => trim($input->getString('phone', '')),
                 'badge_name' => trim($input->getString('badge_name', '')),
+                'custom_fields' => $customFields,
             ));
 
             $totalAmount = (float) $pending['total_amount'];

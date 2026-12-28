@@ -10,6 +10,7 @@
 
 defined('_JEXEC') or die;
 
+use Alliance\Component\Crmevent\Site\Helper\RegistrationFields;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\HTML\HTMLHelper;
@@ -180,16 +181,20 @@ $eventId = htmlspecialchars((string) ($event['id'] ?? ''), ENT_QUOTES, 'UTF-8');
                             </div>
 
                             <div class="row g-2">
-                                <div class="col-6">
+                                <div class="<?php echo RegistrationFields::showBadgeName() ? 'col-6' : 'col-12'; ?>">
                                     <label for="crmevent-phone" class="form-label small fw-semibold mb-1">Phone</label>
                                     <input type="tel" name="phone" id="crmevent-phone" class="form-control form-control-sm">
                                 </div>
-                                <div class="col-6">
-                                    <label for="crmevent-badge-name" class="form-label small fw-semibold mb-1">Badge Name</label>
-                                    <input type="text" name="badge_name" id="crmevent-badge-name" class="form-control form-control-sm">
-                                </div>
+                                <?php if (RegistrationFields::showBadgeName()) : ?>
+                                    <div class="col-6">
+                                        <label for="crmevent-badge-name" class="form-label small fw-semibold mb-1">Badge Name</label>
+                                        <input type="text" name="badge_name" id="crmevent-badge-name" class="form-control form-control-sm">
+                                    </div>
+                                <?php endif; ?>
                             </div>
                         </div>
+
+                        <?php RegistrationFields::render(); ?>
 
                         <?php if ($paymentGateway === 'stripe') : ?>
                             <div id="crmevent-payment-section" class="border-top pt-3 mb-3" style="display: none;">

@@ -12,7 +12,6 @@ use Alliance\CrmEvent\Compat\BaseController;
 use Alliance\CrmEvent\Compat\ComponentHelper;
 use Alliance\CrmEvent\Compat\PaymentCallback;
 use Alliance\CrmEvent\Compat\Session;
-use Alliance\CrmEvent\Compat\Text;
 use Alliance\CrmEvent\Compat\Uri;
 use Alliance\CrmEvent\Site\Helper\SuiteCrmClient;
 use Alliance\Library\CrmPayments\PaymentGatewayService;
@@ -46,7 +45,7 @@ class TicketController extends BaseController
     {
         $redirectUrl = $this->getTicketsUrl();
         if (!Session::checkToken()) {
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_INVALID_SECURITY'), 'error');
+            $this->app->enqueueMessage(__('Invalid security token. Please try again.', 'crmevent'), 'error');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -58,9 +57,9 @@ class TicketController extends BaseController
                 $this->app->input->getString('seat_id', ''),
                 $this->getUserEmail()
             );
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_TICKET_RETURNED'), 'success');
+            $this->app->enqueueMessage(__('The ticket was returned and its paid value was recorded as a donation. No refund was issued.', 'crmevent'), 'success');
         } catch (\Throwable $e) {
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_TICKET_RETURN_FAILED') . ' ' . $e->getMessage(), 'error');
+            $this->app->enqueueMessage(__('Unable to return this ticket:', 'crmevent') . ' ' . $e->getMessage(), 'error');
         }
 
         $this->setRedirect($redirectUrl);
@@ -72,7 +71,7 @@ class TicketController extends BaseController
         $email = '';
         $registrationId = '';
         if (!Session::checkToken()) {
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_INVALID_SECURITY'), 'error');
+            $this->app->enqueueMessage(__('Invalid security token. Please try again.', 'crmevent'), 'error');
             $this->setRedirect($this->getTicketsUrl());
             return false;
         }
@@ -100,7 +99,7 @@ class TicketController extends BaseController
             if ($chargeAmount <= 0) {
                 $finalizationStarted = true;
                 $client->finalizeTicketExchange($registrationId, $email);
-                $this->app->enqueueMessage(Text::_('COM_CRMEVENT_EXCHANGE_COMPLETE_DONATION'), 'success');
+                $this->app->enqueueMessage(__('The ticket exchange is complete. Any lower-priced difference was donated; no refund was issued.', 'crmevent'), 'success');
                 $this->setRedirect($this->getTicketsUrl());
                 return true;
             }
@@ -142,7 +141,7 @@ class TicketController extends BaseController
                 (string) ($payResult->transactionReference ?? ''),
                 true
             );
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_EXCHANGE_COMPLETE'), 'success');
+            $this->app->enqueueMessage(__('The ticket exchange is complete.', 'crmevent'), 'success');
             $this->setRedirect($this->getTicketsUrl());
             return true;
         } catch (\Throwable $e) {

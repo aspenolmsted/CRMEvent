@@ -12,8 +12,8 @@ use Alliance\CrmEvent\Compat\BaseController;
 use Alliance\CrmEvent\Compat\ComponentHelper;
 use Alliance\CrmEvent\Compat\PaymentCallback;
 use Alliance\CrmEvent\Compat\Session;
-use Alliance\CrmEvent\Compat\Text;
 use Alliance\CrmEvent\Compat\Uri;
+use Alliance\CrmEvent\Site\Helper\RegistrationFields;
 use Alliance\CrmEvent\Site\Helper\SuiteCrmClient;
 use Alliance\Library\CrmPayments\PaymentGatewayService;
 
@@ -32,7 +32,7 @@ class RegistrationController extends BaseController
     public function register(): bool
     {
         if (!Session::checkToken()) {
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_INVALID_SECURITY_REGISTRATION'), 'error');
+            $this->app->enqueueMessage(__('Invalid security token. Please try submitting your registration again.', 'crmevent'), 'error');
             $this->setRedirect(Uri::base() . 'index.php?option=com_crmevent&view=events');
             return false;
         }
@@ -65,13 +65,21 @@ class RegistrationController extends BaseController
         $redirectUrl = $this->getSeatmapRedirectUrl($eventId);
 
         if ($eventId === '' || (empty($seatIds) && $input->getInt('ga_quantity', 0) < 1)) {
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_SELECT_SEAT'), 'warning');
+            $this->app->enqueueMessage(__('Please select at least one available seat before submitting.', 'crmevent'), 'warning');
             $this->setRedirect($redirectUrl);
             return false;
         }
 
         if ($firstName === '' || $lastName === '' || $email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_VALID_PROFILE'), 'warning');
+            $this->app->enqueueMessage(__('Please enter a valid first name, last name, and email address.', 'crmevent'), 'warning');
+            $this->setRedirect($redirectUrl);
+            return false;
+        }
+
+        try {
+            $customFields = RegistrationFields::collect($input);
+        } catch (\RuntimeException $e) {
+            $this->app->enqueueMessage($e->getMessage(), 'warning');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -92,6 +100,7 @@ class RegistrationController extends BaseController
                 'email'                           => $email,
                 'phone'                           => $phone,
                 'badge_name'                      => $badgeName,
+                'custom_fields'                   => $customFields,
             );
             if ($ticketTypeIdsBySeat !== null) {
                 $registrationPayload['ticket_type_ids_by_seat'] = $ticketTypeIdsBySeat;
@@ -141,7 +150,7 @@ class RegistrationController extends BaseController
                 }
 
                 if (!$payResult->isSuccessful) {
-                    throw new \RuntimeException($payResult->message ?: Text::_('COM_CRMEVENT_PAYMENT_DECLINED'));
+                    throw new \RuntimeException($payResult->message ?: __('Payment was declined.', 'crmevent'));
                 }
 
                 $txRef = (string) ($payResult->transactionReference ?? '');
@@ -163,7 +172,7 @@ class RegistrationController extends BaseController
                 }
             }
 
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_REGISTRATION_FAILED') . ' ' . $e->getMessage(), 'error');
+            $this->app->enqueueMessage(__('Registration failed:', 'crmevent') . ' ' . $e->getMessage(), 'error');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -187,7 +196,7 @@ class RegistrationController extends BaseController
         }
 
         if ($registrationId === '') {
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_MISSING_PAYPAL_REFERENCE'), 'error');
+            $this->app->enqueueMessage(__('Missing registration reference from PayPal return.', 'crmevent'), 'error');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -197,7 +206,7 @@ class RegistrationController extends BaseController
         try {
             $amount = $client->getRegistrationPaymentAmount($registrationId);
         } catch (\Throwable $e) {
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_PAYPAL_FAILED') . ' ' . $e->getMessage(), 'error');
+            $this->app->enqueueMessage(__('PayPal checkout failed:', 'crmevent') . ' ' . $e->getMessage(), 'error');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -235,7 +244,7 @@ class RegistrationController extends BaseController
             } catch (\Throwable $ignore) {
             }
 
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_PAYPAL_FAILED') . ' ' . $e->getMessage(), 'error');
+            $this->app->enqueueMessage(__('PayPal checkout failed:', 'crmevent') . ' ' . $e->getMessage(), 'error');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -264,7 +273,7 @@ class RegistrationController extends BaseController
             }
         }
 
-        $this->app->enqueueMessage(Text::_('COM_CRMEVENT_PAYPAL_CANCELLED'), 'warning');
+        $this->app->enqueueMessage(__('PayPal payment was cancelled and your selected seats have been released.', 'crmevent'), 'warning');
         $this->setRedirect($this->getSeatmapRedirectUrl($eventId));
         return false;
     }
@@ -306,7 +315,7 @@ class RegistrationController extends BaseController
     public function purchasePackage(): bool
     {
         if (!Session::checkToken()) {
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_INVALID_SECURITY_REGISTRATION'), 'error');
+            $this->app->enqueueMessage(__('Invalid security token. Please try submitting your registration again.', 'crmevent'), 'error');
             $this->setRedirect($this->getPackageRedirectUrl($this->app->input->getString('package_id', '')));
             return false;
         }
@@ -320,6 +329,14 @@ class RegistrationController extends BaseController
         $redirectUrl = $this->getPackageRedirectUrl($packageId);
         if (!is_array($selectedSeats) || !is_array($ticketTypes) || !is_array($gaQuantities) || !is_array($timeslots)) {
             $this->app->enqueueMessage('The package seat selection is invalid. Please select your seats again.', 'error');
+            $this->setRedirect($redirectUrl);
+            return false;
+        }
+
+        try {
+            $customFields = RegistrationFields::collect($input);
+        } catch (\RuntimeException $e) {
+            $this->app->enqueueMessage($e->getMessage(), 'warning');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -339,6 +356,7 @@ class RegistrationController extends BaseController
                 'email' => trim($input->getString('email', '')),
                 'phone' => trim($input->getString('phone', '')),
                 'badge_name' => trim($input->getString('badge_name', '')),
+                'custom_fields' => $customFields,
             ));
 
             $totalAmount = (float) $pending['total_amount'];
@@ -373,7 +391,7 @@ class RegistrationController extends BaseController
                     return true;
                 }
                 if (!$payResult->isSuccessful) {
-                    throw new \RuntimeException($payResult->message ?: Text::_('COM_CRMEVENT_PAYMENT_DECLINED'));
+                    throw new \RuntimeException($payResult->message ?: __('Payment was declined.', 'crmevent'));
                 }
 
                 $txRef = (string) ($payResult->transactionReference ?? '');
@@ -399,7 +417,7 @@ class RegistrationController extends BaseController
                     $this->app->enqueueMessage('Package seat cleanup failed: ' . $cleanupError->getMessage(), 'error');
                 }
             }
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_REGISTRATION_FAILED') . ' ' . $e->getMessage(), 'error');
+            $this->app->enqueueMessage(__('Registration failed:', 'crmevent') . ' ' . $e->getMessage(), 'error');
             $this->setRedirect($redirectUrl);
             return false;
         }
@@ -471,7 +489,7 @@ class RegistrationController extends BaseController
             } catch (\Throwable $cleanupError) {
                 $this->app->enqueueMessage('Package seat cleanup failed: ' . $cleanupError->getMessage(), 'error');
             }
-            $this->app->enqueueMessage(Text::_('COM_CRMEVENT_PAYPAL_FAILED') . ' ' . $e->getMessage(), 'error');
+            $this->app->enqueueMessage(__('PayPal checkout failed:', 'crmevent') . ' ' . $e->getMessage(), 'error');
             $this->setRedirect($this->getPackageRedirectUrl(''));
             return false;
         }
@@ -507,7 +525,7 @@ class RegistrationController extends BaseController
             }
         }
 
-        $this->app->enqueueMessage(Text::_('COM_CRMEVENT_PAYPAL_CANCELLED'), 'warning');
+        $this->app->enqueueMessage(__('PayPal payment was cancelled and your selected seats have been released.', 'crmevent'), 'warning');
         $this->setRedirect($this->getPackageRedirectUrl(''));
         return false;
     }

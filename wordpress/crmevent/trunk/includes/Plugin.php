@@ -39,6 +39,7 @@ class Plugin
     public static function init(): void
     {
         Settings::init();
+        add_action('admin_init', array(__CLASS__, 'maybeCreatePage'));
         add_shortcode(self::SHORTCODE, array(__CLASS__, 'renderShortcode'));
         add_action('template_redirect', array(__CLASS__, 'dispatch'), 1);
         add_action('wp_enqueue_scripts', array(__CLASS__, 'registerAssets'));
@@ -50,7 +51,39 @@ class Plugin
         $options = get_option(ComponentHelper::OPTION, array());
         $options = is_array($options) ? $options : array();
 
+        // Page creation is deferred to admin_init (maybeCreatePage): calling
+        // wp_insert_post() during activation runs every plugin's save_post
+        // hooks in a half-initialized state and can fatal on unrelated plugins.
         if (empty($options['page_id']) || !get_post((int) $options['page_id'])) {
+            $options['page_setup_pending'] = '1';
+            update_option(ComponentHelper::OPTION, $options);
+        }
+    }
+
+    /**
+     * Creates the shortcode page on the first admin page load after activation.
+     * Runs outside the activation request so third-party save_post hooks cannot
+     * abort activation, and failures are recorded instead of fataling.
+     */
+    public static function maybeCreatePage(): void
+    {
+        $options = get_option(ComponentHelper::OPTION, array());
+        $options = is_array($options) ? $options : array();
+
+        if (!empty($options['page_id']) && get_post((int) $options['page_id'])) {
+            if (isset($options['page_setup_pending'])) {
+                unset($options['page_setup_pending']);
+                update_option(ComponentHelper::OPTION, $options);
+            }
+            return;
+        }
+
+        if (($options['page_setup_pending'] ?? '') !== '1') {
+            return;
+        }
+
+        try {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.wp_insert_post_wp_insert_post -- Page setup on admin_init.
             $pageId = wp_insert_post(array(
                 'post_title'   => 'Events',
                 'post_name'    => 'events',
@@ -60,9 +93,17 @@ class Plugin
             ));
             if ($pageId && !is_wp_error($pageId)) {
                 $options['page_id'] = (int) $pageId;
-                update_option(ComponentHelper::OPTION, $options);
+                unset($options['page_setup_pending'], $options['page_setup_error']);
+            } else {
+                $options['page_setup_error'] = is_wp_error($pageId)
+                    ? $pageId->get_error_message()
+                    : __('Could not create the events page.', 'crmevent');
             }
+        } catch (\Throwable $e) {
+            $options['page_setup_error'] = $e->getMessage();
         }
+
+        update_option(ComponentHelper::OPTION, $options);
     }
 
     public static function registerAssets(): void

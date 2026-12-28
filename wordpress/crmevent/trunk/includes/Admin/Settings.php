@@ -64,12 +64,23 @@ class Settings
             'stripe_publishable_key'     => sanitize_text_field($input['stripe_publishable_key'] ?? ''),
             'paypal_username'            => sanitize_text_field($input['paypal_username'] ?? ''),
             'page_id'                    => absint($input['page_id'] ?? 0),
+            'show_badge_name'            => ($input['show_badge_name'] ?? '1') === '0' ? '0' : '1',
+            'custom_fields'              => sanitize_textarea_field((string) ($input['custom_fields'] ?? '')),
         );
 
         // Secrets are never echoed back into the form, so a blank value keeps the stored one.
         foreach (self::SECRETS as $key) {
             $value = trim((string) ($input[$key] ?? ''));
             $out[$key] = $value !== '' ? $value : (string) ($existing[$key] ?? '');
+        }
+
+        // Preserve page-setup state unless the user picked a page manually.
+        if ($out['page_id'] === 0) {
+            foreach (array('page_setup_pending', 'page_setup_error') as $key) {
+                if (isset($existing[$key])) {
+                    $out[$key] = $existing[$key];
+                }
+            }
         }
 
         return $out;
@@ -119,7 +130,21 @@ class Settings
         }
 
         echo '<div class="wrap"><h1>CRMEvent — SuiteCRM Integration</h1>';
-        echo '<p>' . esc_html__('Add the [crmevent] shortcode to a page (one is created on activation). Use [crmevent view="tickets"] for My Tickets, [crmevent view="subscriptions"] for My Subscriptions, or view="packages" for package listings. Each dedicated shortcode page works independently; links and payment returns stay on the page containing the shortcode.', 'crmevent') . '</p>';
+        echo '<p>' . esc_html__('Add the [crmevent] shortcode to a page (one is created automatically after activation). Use [crmevent view="tickets"] for My Tickets, [crmevent view="subscriptions"] for My Subscriptions, or view="packages" for package listings. Each dedicated shortcode page works independently; links and payment returns stay on the page containing the shortcode.', 'crmevent') . '</p>';
+
+        $stored = get_option(ComponentHelper::OPTION, array());
+        if (is_array($stored) && !empty($stored['page_setup_error'])) {
+            echo '<div class="notice notice-error"><p>'
+                . esc_html__('CRMEvent could not create the events page automatically: ', 'crmevent')
+                . esc_html((string) $stored['page_setup_error'])
+                . ' ' . esc_html__('Create a page containing the [crmevent] shortcode and select it below.', 'crmevent')
+                . '</p></div>';
+        }
+        if (is_array($stored) && !empty($stored['page_setup_pending']) && empty($stored['page_setup_error'])) {
+            echo '<div class="notice notice-info"><p>'
+                . esc_html__('CRMEvent will create the events page on the next admin page load.', 'crmevent')
+                . '</p></div>';
+        }
         echo '<form method="post" action="options.php">';
         settings_fields(self::GROUP);
 
@@ -151,6 +176,20 @@ class Settings
             ),
         ));
         echo '<p class="description">Fallback page for CRMEvent links and payment returns. On a page that contains [crmevent], links and returns stay on that page instead.</p></td></tr>';
+        echo '</table>';
+
+        echo '<h2>Registration Form</h2><table class="form-table" role="presentation">';
+        self::select('show_badge_name', 'Show Badge Name field', array('1' => 'Yes', '0' => 'No'), '1', 'When hidden, the attendee\'s full name is used on the badge.');
+        echo '<tr><th scope="row"><label for="custom_fields">Custom registration fields</label></th><td>';
+        printf(
+            '<textarea id="custom_fields" name="%s" rows="6" cols="70" class="large-text code">%s</textarea>',
+            esc_attr(ComponentHelper::OPTION . '[custom_fields]'),
+            esc_textarea((string) ComponentHelper::getParams()->get('custom_fields', ''))
+        );
+        echo '<p class="description">One field per line: <code>Label|crm_field|type|options|required</code>. '
+            . 'crm_field is the SuiteCRM ev_Registrations field name. type is text, email, phone, number, date, textarea, select, radio or checkbox. '
+            . 'options is a comma-separated list for select/radio/checkbox (use value=Label to show a different label). '
+            . 'required may be "required", "yes" or "1".</p></td></tr>';
         echo '</table>';
 
         echo '<h2>Ticket Donation Settings</h2><table class="form-table" role="presentation">';
