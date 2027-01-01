@@ -37,10 +37,15 @@ namespace {
             if (self::$malformed) {
                 return (object) ['code' => 200, 'body' => '{}'];
             }
-            if ($request['method'] !== 'get_entry_list') {
+            if (!in_array($request['method'], ['get_entry_list', 'get_entries'], true)) {
                 throw new \RuntimeException('The read-only view attempted a write.');
             }
             $rows = $data['module_name'] === 'Contacts' ? self::$contacts : self::$subscriptions;
+            if ($request['method'] === 'get_entries' && isset($data['ids'])) {
+                $rows = array_values(array_filter($rows, static function ($row) use ($data) {
+                    return in_array($row['id'], $data['ids'], true);
+                }));
+            }
             $entries = array_map(static function ($row) {
                 $fields = [];
                 foreach ($row as $name => $value) {

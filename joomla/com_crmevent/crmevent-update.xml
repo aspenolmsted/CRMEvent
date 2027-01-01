@@ -5,7 +5,7 @@
         <description>Event and package listings, package subscriptions, ticket checkout, seat maps, and authenticated ticket management integrated with SuiteCRM and Omnipay.</description>
         <element>com_crmevent</element>
         <type>component</type>
-        <version>2.3.0</version>
+        <version>2.3.3</version>
         <client>1</client>
         <infourl title="CRMEvent">https://github.com/aspenolmsted/CRMEvent</infourl>
         <downloads>
@@ -14,7 +14,7 @@
         <tags>
             <tag>stable</tag>
         </tags>
-        <sha256>843a5de9408489868f26f8b80f3811dac016d5bb046fda3d8c872dfa0772c54a</sha256>
+        <sha256>5350f9e9d96692d6fb2c72fd08b89ccd0476810b963f05cff0ac59ee1effc345</sha256>
         <maintainer>Aspen Olmsted</maintainer>
         <maintainerurl>https://alliance.biz</maintainerurl>
         <targetplatform name="joomla" version="(4|5|6)\.[0-9]+"/>

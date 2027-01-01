@@ -21,7 +21,7 @@ $manifest = array(
     'name' => 'CRMEvent',
     'published_date' => '2026-12-13 11:43:43',
     'type' => 'module',
-    'version' => '1.0.62',
+    'version' => '1.0.63',
     'remove_tables' => 'prompt',
 );
 

@@ -119,6 +119,8 @@ try {
         $pdf->writeHTML(str_replace("\n", '<br />', (string) $printable));
     }
 
+    crmevent_sign_ticket_pdf($pdf, $registration);
+
     if ($task === 'pdf') {
         $pdf->outputPDF($fileName, 'D');
     } else {
@@ -133,6 +135,48 @@ try {
         'CRMEvent PDF generation failed for registration ' . $registration->id . ': ' . $exception->getMessage()
     );
     sugar_die('Unable to generate the registration PDF.');
+}
+
+/**
+ * Applies an X.509 signature to ticket PDFs when the TCPDF engine is in use.
+ * Non-TCPDF engines and missing keys degrade gracefully to unsigned output.
+ */
+function crmevent_sign_ticket_pdf($pdf, $registration)
+{
+    global $sugar_config;
+    if (isset($sugar_config['crmevent_pdf_signing']) && !$sugar_config['crmevent_pdf_signing']) {
+        return;
+    }
+    try {
+        require_once 'modules/ev_Registrations/CRMEventTicketCrypto.php';
+        $files = CRMEventTicketCrypto::pdfSigningFiles();
+        if ($files === null) {
+            return;
+        }
+        $engine = isset($pdf->pdf) ? $pdf->pdf : null;
+        if ($engine === null || !method_exists($engine, 'setSignature')) {
+            return;
+        }
+        $engine->setSignature(
+            $files['cert'],
+            $files['key'],
+            'CRMEvent ticket for registration ' . (string) ($registration->id ?? ''),
+            false
+        );
+    } catch (Throwable $exception) {
+        LoggerManager::getLogger()->error('CRMEvent PDF signing failed: ' . $exception->getMessage());
+    }
+}
+
+function crmevent_pdf_event_name($registration)
+{
+    $eventId = (string) ($registration->event_id ?? '');
+    if ($eventId === '') {
+        return '';
+    }
+    $event = BeanFactory::getBean('FP_events', $eventId);
+
+    return $event ? (string) $event->name : '';
 }
 
 function buildTicketTemplate($body, $registration, $objects)
@@ -175,7 +219,15 @@ function buildTicketTemplate($body, $registration, $objects)
         $page = templateParser::parse_template($page, $objects);
         $page = str_replace(
             $barcodeToken,
-            ev_RegistrationTicketRenderer::buildBarcodeHtml($ticketId),
+            ev_RegistrationTicketRenderer::buildBarcodeHtml($ticketId, array(
+                'ticket_id'       => $ticketId,
+                'registration_id' => (string) ($registration->id ?? ''),
+                'event_id'        => (string) ($registration->event_id ?? ''),
+                'event_name'      => crmevent_pdf_event_name($registration),
+                'seat_id'         => $seatId,
+                'seat_name'       => (string) ($ticket['name'] ?? ''),
+                'ticket_type'     => (string) ($ticket['ticket_type_name'] ?? ''),
+            )),
             $page
         );
         $pages[] = $page;

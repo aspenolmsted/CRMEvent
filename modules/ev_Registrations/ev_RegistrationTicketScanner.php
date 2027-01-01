@@ -8,9 +8,22 @@ class ev_RegistrationTicketScanner
 {
     public static function normalizeBarcode($barcode)
     {
-        $barcode = strtoupper(trim((string) $barcode));
+        $parsed = self::parseBarcode($barcode);
 
-        return preg_match('/^EV-[A-F0-9]{18}$/D', $barcode) ? $barcode : '';
+        return $parsed === null ? '' : (string) $parsed['ticket_id'];
+    }
+
+    /**
+     * Parses a scanned barcode into a ticket lookup. Accepts legacy EV- ids
+     * and signed EVT2 tokens; returns
+     *   array('ticket_id'=>..., 'payload'=>array|null, 'signature_valid'=>bool|null)
+     * or null when the input is not a recognized ticket code.
+     */
+    public static function parseBarcode($barcode)
+    {
+        require_once 'modules/ev_Registrations/CRMEventTicketCrypto.php';
+
+        return CRMEventTicketCrypto::parseToken($barcode);
     }
 
     public static function ticketsForRegistration($registration, array $seats)

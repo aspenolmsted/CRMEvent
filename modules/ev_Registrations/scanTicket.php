@@ -53,10 +53,17 @@ require_once('modules/ev_Registrations/ev_RegistrationTicketRenderer.php');
 require_once('modules/ev_Registrations/ev_RegistrationTicketScanner.php');
 require_once('modules/ev_EventTicketTypes/CRMEventTicketInventory.php');
 
-$barcode = ev_RegistrationTicketScanner::normalizeBarcode($input['barcode'] ?? '');
-if ($barcode === '') {
+$parsedBarcode = ev_RegistrationTicketScanner::parseBarcode($input['barcode'] ?? '');
+if ($parsedBarcode === null || (string) ($parsedBarcode['ticket_id'] ?? '') === '') {
     crmevent_scan_response(400, array('valid' => false, 'error' => 'A valid barcode is required.'));
 }
+if (($parsedBarcode['signature_valid'] ?? null) === false) {
+    crmevent_scan_response(400, array('valid' => false, 'error' => 'Ticket signature is invalid.'));
+}
+$barcode = (string) $parsedBarcode['ticket_id'];
+$signatureStatus = $parsedBarcode['signature_valid'] === null
+    ? 'unsigned'
+    : ($parsedBarcode['signature_valid'] ? 'valid' : 'invalid');
 
 try {
     $db = DBManagerFactory::getInstance();
@@ -152,6 +159,7 @@ try {
             if (array_key_exists($barcode, $scans)) {
                 $response = array(
                     'valid' => true, 'scanned' => false, 'already_scanned' => true,
+                    'signature' => $signatureStatus,
                     'scanned_at' => (string) $scans[$barcode], 'registration_id' => (string) $registration->id,
                     'event_id' => (string) $registration->event_id,
                     'event_name' => (string) ($matchedRegistration->event_name ?? ''), 'ticket' => $match,
@@ -173,6 +181,7 @@ try {
                 }
                 $response = array(
                     'valid' => true, 'scanned' => true, 'already_scanned' => false,
+                    'signature' => $signatureStatus,
                     'scanned_at' => $scannedAt, 'checkin_complete' => $checkinComplete,
                     'registration_id' => (string) $registration->id, 'event_id' => (string) $registration->event_id,
                     'event_name' => (string) ($matchedRegistration->event_name ?? ''),

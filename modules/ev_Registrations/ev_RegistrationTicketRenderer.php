@@ -19,13 +19,25 @@ class ev_RegistrationTicketRenderer
         return 'EV-' . strtoupper(substr(hash('sha1', $source), 0, 18));
     }
 
-    public static function buildBarcodeHtml($ticketId)
+    public static function buildBarcodeHtml($ticketId, array $signFields = null)
     {
         if (!class_exists('TCPDF2DBarcode')) {
             throw new RuntimeException('TCPDF QR code support is not available.');
         }
 
-        $barcode = new \TCPDF2DBarcode((string) $ticketId, 'QRCODE,H');
+        $content = (string) $ticketId;
+        global $sugar_config;
+        $qrSigningOff = isset($sugar_config['crmevent_qr_signing']) && !$sugar_config['crmevent_qr_signing'];
+        if ($signFields !== null && !$qrSigningOff) {
+            require_once 'modules/ev_Registrations/CRMEventTicketCrypto.php';
+            try {
+                $content = CRMEventTicketCrypto::signTicketPayload($signFields);
+            } catch (Throwable $e) {
+                LoggerManager::getLogger()->error('CRMEvent ticket signing failed; using unsigned ticket id: ' . $e->getMessage());
+            }
+        }
+
+        $barcode = new \TCPDF2DBarcode($content, 'QRCODE,H');
         $png = self::renderQrPng($barcode->getBarcodeArray());
 
         // SuiteCRM only lets TCPDF load local images whose path starts with "tmp/".

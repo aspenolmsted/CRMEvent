@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'ticket_token.dart';
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const TicketScannerApp());
@@ -128,6 +130,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
 
   String _baseUrl = '';
   String _apiKey = '';
+  String _pkiPublicKey = '';
+  String _pkiKeyId = '';
   bool _isProcessing = false;
   bool _torchEnabled = false;
   final List<ScanResult> _recentScans = [];
@@ -149,6 +153,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
     setState(() {
       _baseUrl = prefs.getString('suitecrm_url') ?? '';
       _apiKey = prefs.getString('suitecrm_api_key') ?? '';
+      _pkiPublicKey = prefs.getString('pki_public_key') ?? '';
+      _pkiKeyId = prefs.getString('pki_key_id') ?? '';
     });
   }
 
@@ -162,6 +168,26 @@ class _ScannerScreenState extends State<ScannerScreen> {
       _showSnack('Configure your SuiteCRM URL and API Key first.');
       _openSettings();
       return;
+    }
+
+    // Offline Ed25519 verification for signed EVT2 tokens. Unsigned legacy
+    // EV- codes and missing keys fall through to server-side verification.
+    final token = TicketToken.parse(barcode);
+    if (token != null) {
+      if (_pkiPublicKey.isEmpty) {
+        _showSnack('Signing key not loaded — tap the key icon in Settings to fetch it.');
+      } else {
+        final signatureOk = await token.verify(_pkiPublicKey);
+        if (!signatureOk) {
+          if (!mounted) return;
+          await _showErrorDialog(barcode, 'Ticket signature is invalid — this QR code was not issued by your SuiteCRM server.');
+          if (mounted) {
+            setState(() => _isProcessing = false);
+            await _cameraController.start();
+          }
+          return;
+        }
+      }
     }
 
     setState(() => _isProcessing = true);
@@ -246,6 +272,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
                 ),
               ),
               const SizedBox(height: 8),
+              _signatureBadge(result.rawData['signature']?.toString()),
+              const SizedBox(height: 8),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -325,6 +353,36 @@ class _ScannerScreenState extends State<ScannerScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _signatureBadge(String? signature) {
+    final IconData icon;
+    final Color color;
+    final String label;
+    switch (signature) {
+      case 'valid':
+        icon = Icons.verified_user;
+        color = Colors.green.shade700;
+        label = 'Signature verified (Ed25519)';
+        break;
+      case 'unsigned':
+        icon = Icons.warning_amber;
+        color = Colors.orange.shade800;
+        label = 'Unsigned legacy ticket';
+        break;
+      default:
+        icon = Icons.gpp_bad;
+        color = Colors.red.shade700;
+        label = 'Signature unverified';
+    }
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icon, color: color, size: 18),
+        const SizedBox(width: 6),
+        Text(label, style: TextStyle(color: color, fontSize: 13)),
+      ],
     );
   }
 
@@ -437,6 +495,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
         builder: (_) => SettingsScreen(
           initialUrl: _baseUrl,
           initialApiKey: _apiKey,
+          initialPkiKeyId: _pkiKeyId,
+          initialPkiPublicKey: _pkiPublicKey,
         ),
       ),
     );
@@ -621,11 +681,15 @@ class _ScannerScreenState extends State<ScannerScreen> {
 class SettingsScreen extends StatefulWidget {
   final String initialUrl;
   final String initialApiKey;
+  final String initialPkiKeyId;
+  final String initialPkiPublicKey;
 
   const SettingsScreen({
     super.key,
     required this.initialUrl,
     required this.initialApiKey,
+    required this.initialPkiKeyId,
+    required this.initialPkiPublicKey,
   });
 
   @override
@@ -636,13 +700,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _urlController;
   late final TextEditingController _apiKeyController;
+  late String _pkiKeyId;
+  late String _pkiPublicKey;
   bool _obscureKey = true;
+  bool _fetchingKey = false;
 
   @override
   void initState() {
     super.initState();
     _urlController = TextEditingController(text: widget.initialUrl);
     _apiKeyController = TextEditingController(text: widget.initialApiKey);
+    _pkiKeyId = widget.initialPkiKeyId;
+    _pkiPublicKey = widget.initialPkiPublicKey;
   }
 
   @override
@@ -652,12 +721,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
+  Future<void> _fetchPkiKey() async {
+    final url = _urlController.text.trim();
+    if (url.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter the SuiteCRM URL first.')));
+      return;
+    }
+    setState(() => _fetchingKey = true);
+    try {
+      final result = await TicketToken.fetchPublicKey(url);
+      if (result == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('Could not fetch the signing key. Check the URL.')));
+        }
+        return;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('pki_key_id', result.keyId);
+      await prefs.setString('pki_public_key', result.publicKey);
+      if (mounted) {
+        setState(() {
+          _pkiKeyId = result.keyId;
+          _pkiPublicKey = result.publicKey;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Signing key loaded (${result.keyId}).')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Key fetch failed: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _fetchingKey = false);
+    }
+  }
+
   Future<void> _saveSettings() async {
     if (!_formKey.currentState!.validate()) return;
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('suitecrm_url', _urlController.text.trim());
     await prefs.setString('suitecrm_api_key', _apiKeyController.text.trim());
+    await prefs.setString('pki_key_id', _pkiKeyId);
+    await prefs.setString('pki_public_key', _pkiPublicKey);
 
     if (!mounted) return;
     Navigator.of(context).pop();
@@ -715,6 +824,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   }
                   return null;
                 },
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _pkiPublicKey.isEmpty
+                          ? 'Ticket signing key: not loaded'
+                          : 'Ticket signing key: $_pkiKeyId',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: _pkiPublicKey.isEmpty
+                            ? Colors.orange.shade800
+                            : Colors.green.shade700,
+                      ),
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: _fetchingKey ? null : _fetchPkiKey,
+                    icon: _fetchingKey
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.key, size: 18),
+                    label: const Text('Fetch Key'),
+                  ),
+                ],
               ),
               const SizedBox(height: 24),
               FilledButton.icon(

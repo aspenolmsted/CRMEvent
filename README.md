@@ -1,6 +1,6 @@
 # CRMEvent — Event Ticketing, Registration & Interactive Venue Seating for SuiteCRM & Joomla / WordPress
 
-**Version:** 2.2.18 (Joomla component) / 2.2.16 (WordPress plugin) / 1.0.62 (SuiteCRM package)
+**Version:** 2.2.18 (Joomla component) / 2.2.16 (WordPress plugin) / 1.0.63 (SuiteCRM package)
 **Author:** Aspen Olmsted ([alliance.biz](https://alliance.biz))  
 **Compatibility:** SuiteCRM 7.x / 8.x (SugarCRM 6.5 – 8.x CE) & Joomla 4.x / 5.x  
 
@@ -44,6 +44,23 @@ There are two separate templates involved:
 
 1. The **PDF Template** controls the attached document. Set its type to **Event Order Confirmations and Tickets** and use **Insert Fields** to add registration and related-record values. For a one-page-per-ticket PDF, use the **Event Ticket** sample and retain its hidden `{CRM_EVENT_TICKET_PAGES}` marker.
 2. The optional **Email Template** controls the email subject and message body. In the Email Templates editor, use the module and field dropdowns to insert variables from **Registrations** (and related modules as needed); don't guess or type the variable names. Useful registration fields include confirmation code, registration status, and assigned seats. In the email composer, set **Related To** to the registration before inserting the template so SuiteCRM resolves its merge fields from that registration rather than from the attendee Contact. The PDF attachment comes from the PDF template selection, not from an attachment variable in the email template.
+
+### Ticket PKI and Wallet Passes
+
+CRMEvent signs every ticket QR code with an Ed25519 key and signs ticket PDFs with a local X.509 certificate, so forged tickets are detectable at the door — offline, with no per-ticket fees.
+
+- **Key management is automatic.** On first use, SuiteCRM generates an Ed25519 keypair and a self-signed X.509 certificate into `custom/crmevent_keys/` (override with `$sugar_config['crmevent_key_dir']`). The directory is protected by `.htaccess`; on nginx, deny access to it in your server config. Keys are stored as PHP files that execute rather than display. Delete `keys.php`/`cert.pem`/`key.pem` to rotate — note that rotation invalidates previously issued QR signatures.
+- **Signed QR payloads.** Ticket PDFs now encode `EVT2.<keyId>.<payload>.<signature>` instead of the bare ticket ID. The payload carries the ticket ID, registration, event, seat, and ticket type; the signature proves SuiteCRM issued it. `crmevent_scan_ticket` verifies the signature server-side and returns `signature: "valid" | "unsigned" | "invalid"`; invalid signatures are rejected. Legacy unsigned `EV-…` codes still scan.
+- **Signed PDFs.** Ticket PDFs generated through the TCPDF engine carry an X.509 signature (visible in Preview/Acrobat signature panels). Requires the PHP OpenSSL extension; non-TCPDF PDF engines produce unsigned output.
+- **Public key for scanners.** `index.php?entryPoint=crmevent_pki` returns `{algorithm, key_id, public_key}` (public material only, `auth=false`). The Dart scanner fetches it from **Settings → Fetch Key** and verifies signatures fully offline; check-in still posts to `crmevent_scan_ticket` to record the scan.
+- **Requirements:** PHP libsodium (`sodium_crypto_sign_*`, bundled since PHP 7.2), OpenSSL, and ZipArchive for Apple Wallet.
+- **Disabling:** set `$sugar_config['crmevent_pdf_signing'] = false;` and/or `$sugar_config['crmevent_qr_signing'] = false;` in `config.php`/`config_override.php` to turn off PDF or QR signing independently (unsigned tickets still scan).
+
+**Wallet passes** are served by `index.php?entryPoint=crmevent_wallet&action=apple|google&r=<registrationId>&t=<ticketIndex>&token=<hmac>`. The HMAC token is derived from `unique_key` (override with `$sugar_config['crmevent_wallet_secret']`); `CRMEventWallet::linksForRegistration()` builds the URLs — e.g. to add "Save to Apple/Google Wallet" links to ticket emails or the registration detail view.
+
+- **Google Wallet** needs a Google Cloud service account with the Wallet API enabled. Save the service account JSON key as `custom/crmevent_keys/google_wallet_sa.json` (or set `$sugar_config['crmevent_google_wallet_sa']` to its path). Passes are created on the fly via a signed Save-to-Google-Wallet JWT — no issuer account objects need pre-provisioning.
+- **Apple Wallet** needs a paid Apple Developer account: create a **Pass Type ID** certificate for your team, download the **WWDR G4** intermediate, and place them in `custom/crmevent_keys/apple/` as `pass_cert.pem` (certificate PEM, chain may be appended), `pass_key.pem` (private key PEM), and `wwdr.pem`. Set `$sugar_config['crmevent_apple_team_id']` and `crmevent_apple_pass_type_id` in `config.php`/`config_override.php`. Ship proper `icon.png`/`logo.png` art in `modules/ev_Registrations/wallet_assets/` (the bundled files are placeholders copied from the project logo). The pass QR barcode carries the same signed `EVT2` token, so wallet tickets verify identically to printed ones.
+- If a wallet isn't configured, its endpoint returns `503` with instructions; ticket PDFs and scanning are unaffected.
 
 ### Pricing by Seat Type
 
@@ -255,6 +272,7 @@ The `dart/suitecrm_ticket_scanner` directory contains a Flutter/Dart mobile appl
    ```
    The compiled Android APK is written to `dart/suitecrm_ticket_scanner/build/app/outputs/flutter-apk/app-release.apk`.
 3. Install the app on a staff device, open the **Settings** (gear) icon in the top bar, and enter your HTTPS SuiteCRM base URL (without `index.php`) and `X-CRMEvent-API-Key` value. Credentials are stored locally on the device rather than committed to source control.
+4. In **Settings**, tap **Fetch Key** to download the organization's Ed25519 public key from `crmevent_pki`. Signed `EVT2` tickets are then verified offline before check-in; the result dialog shows a signature badge (`Signature verified`, `Unsigned legacy ticket`). Without a key, signed tickets still check in — the server verifies the signature instead.
 
 ## WordPress Plugin
 

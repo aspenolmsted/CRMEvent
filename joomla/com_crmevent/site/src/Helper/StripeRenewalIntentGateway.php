@@ -9,6 +9,8 @@ namespace Alliance\Component\Crmevent\Site\Helper;
 
 defined('_JEXEC') or die;
 
+require_once __DIR__ . '/CrmPaymentsBootstrap.php';
+
 use Alliance\Library\CrmPayments\PaymentGatewayService;
 use Joomla\Registry\Registry;
 

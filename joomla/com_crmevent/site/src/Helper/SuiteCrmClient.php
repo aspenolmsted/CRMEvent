@@ -19,7 +19,7 @@ class SuiteCrmClient
 {
     private const SESSION_CACHE_TTL = 3600;
     private const PUBLIC_CACHE_TTL = 120;
-    private const READ_METHODS = array('get_entry_list', 'get_entry', 'search_by_module');
+    private const READ_METHODS = array('get_entry_list', 'get_entry', 'get_entries', 'search_by_module');
 
     private Registry $params;
     private ?string $sessionId = null;
@@ -314,7 +314,59 @@ class SuiteCrmClient
         return is_array($decoded) ? $decoded : array();
     }
 
-    private function getEntryList(string $module, string $query, array $fields): array
+    /**
+     * Fetches records by id via get_entries. Uses no query WHERE clause, so it
+     * works on SuiteCRM 8 where disable_v4_api_query_where blocks get_entry_list
+     * queries.
+     *
+     * @return array<int,array>
+     */
+    private function getEntries(string $module, array $ids, array $fields): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(
+            static function ($id): string {
+                return preg_replace('/[^a-zA-Z0-9\-]/', '', (string) $id);
+            },
+            $ids
+        ))));
+        if (empty($ids)) {
+            return array();
+        }
+
+        $res = $this->call('get_entries', array(
+            'session'                   => $this->login(),
+            'module_name'               => $module,
+            'ids'                       => $ids,
+            'select_fields'             => $fields,
+            'link_name_to_fields_array' => array(),
+            'track_view'                => false,
+        ));
+
+        return $this->flattenEntryList($res);
+    }
+
+    private function getEntryList(string $module, string $query, array $fields, ?callable $filter = null): array
+    {
+        try {
+            return $this->getEntryListQuery($module, $query, $fields);
+        } catch (\Throwable $e) {
+            if ($filter === null || !$this->isQueryBlockedError($e)) {
+                throw $e;
+            }
+            // SuiteCRM 8 blocks WHERE clauses in get_entry_list; fall back to
+            // fetching all rows and filtering in PHP.
+            return $this->getEntryListFiltered($module, $fields, $filter);
+        }
+    }
+
+    /** True when SuiteCRM rejected the query WHERE clause (SuiteCRM 8). */
+    private function isQueryBlockedError(\Throwable $e): bool
+    {
+        return (bool) preg_match('/disable_v4_api_query_where|query parameter blocked|you do not have access/i', $e->getMessage());
+    }
+
+    /** @return array<int,array> */
+    private function getEntryListQuery(string $module, string $query, array $fields): array
     {
         $session = $this->login();
         $rows = array();
@@ -350,20 +402,51 @@ class SuiteCrmClient
         return $rows;
     }
 
-    private function idsQuery(array $ids, string $table): string
+    /**
+     * get_entry_list without a WHERE clause, paged through all records and
+     * filtered in PHP. Used when SuiteCRM 8's disable_v4_api_query_where
+     * blocks queries.
+     *
+     * @return array<int,array>
+     */
+    private function getEntryListFiltered(string $module, array $fields, callable $filter): array
     {
-        $safeIds = array_values(array_filter(array_map(
-            static function ($id): string {
-                return preg_replace('/[^a-zA-Z0-9\-]/', '', (string) $id);
-            },
-            $ids
-        )));
+        $session = $this->login();
+        $rows = array();
+        $offset = 0;
 
-        if (empty($safeIds)) {
-            return '';
-        }
+        do {
+            $res = $this->call('get_entry_list', array(
+                'session'                   => $session,
+                'module_name'               => $module,
+                'query'                     => '',
+                'order_by'                  => '',
+                'offset'                    => $offset,
+                'select_fields'             => $fields,
+                'link_name_to_fields_array' => array(),
+                'max_results'               => 200,
+                'deleted'                   => 0,
+            ));
 
-        return $table . ".id IN ('" . implode("','", $safeIds) . "')";
+            if (!isset($res['entry_list']) || !is_array($res['entry_list'])) {
+                throw new \RuntimeException('SuiteCRM returned an invalid entry list.');
+            }
+            $page = $this->flattenEntryList($res);
+            foreach ($page as $row) {
+                if ($filter($row)) {
+                    $rows[] = $row;
+                }
+            }
+            $nextOffset = isset($res['next_offset']) ? (int) $res['next_offset'] : $offset + count($page);
+
+            if (count($page) < 200 || $nextOffset <= $offset) {
+                break;
+            }
+
+            $offset = $nextOffset;
+        } while (true);
+
+        return $rows;
     }
 
     private function getContactsByEmail(string $email): array
@@ -374,19 +457,31 @@ class SuiteCrmClient
         }
 
         $queryEmail = strtoupper(str_replace("'", "''", $email));
-        $rows = $this->getEntryList(
-            'Contacts',
-            "contacts.id IN (
-                SELECT eabr.bean_id
-                FROM email_addr_bean_rel eabr
-                INNER JOIN email_addresses ea ON ea.id = eabr.email_address_id
-                WHERE eabr.bean_module = 'Contacts'
-                    AND eabr.deleted = 0
-                    AND ea.deleted = 0
-                    AND ea.email_address_caps = '{$queryEmail}'
-            )",
-            array('id', 'first_name', 'last_name')
-        );
+        $fields = array('id', 'first_name', 'last_name', 'email1');
+        try {
+            $rows = $this->getEntryList(
+                'Contacts',
+                "contacts.id IN (
+                    SELECT eabr.bean_id
+                    FROM email_addr_bean_rel eabr
+                    INNER JOIN email_addresses ea ON ea.id = eabr.email_address_id
+                    WHERE eabr.bean_module = 'Contacts'
+                        AND eabr.deleted = 0
+                        AND ea.deleted = 0
+                        AND ea.email_address_caps = '{$queryEmail}'
+                )",
+                $fields
+            );
+        } catch (\Throwable $e) {
+            if (!$this->isQueryBlockedError($e)) {
+                throw $e;
+            }
+            // SuiteCRM 8 blocks the query WHERE clause; match on the contact's
+            // primary email field instead.
+            $rows = $this->getEntryListFiltered('Contacts', $fields, static function (array $row) use ($email): bool {
+                return strcasecmp((string) ($row['email1'] ?? ''), $email) === 0;
+            });
+        }
         $contacts = array();
         foreach ($rows as $row) {
             $id = (string) ($row['id'] ?? '');
@@ -410,7 +505,7 @@ class SuiteCrmClient
             return null;
         }
 
-        $rows = $this->getEntryList('ev_Registrations', "ev_registrations.id = '{$id}'", array(
+        $rows = $this->getEntries('ev_Registrations', array($id), array(
             'id', 'name', 'event_id', 'contact_id', 'purchased_by_contact_id', 'package_subscription_id', 'ticket_type_id', 'registration_status',
             'quantity', 'amount_paid', 'checkout_total', 'donation_amount', 'transaction_id', 'checkin_token',
             'checked_in_at', 'timeslot_start', 'selected_seat_ids', 'selected_ticket_type_map',
@@ -439,7 +534,10 @@ class SuiteCrmClient
         $rows = $this->getEntryList(
             'ev_PackageSubscriptions',
             "ev_package_subscriptions.contact_id IN ({$contactList})",
-            array('id', 'name', 'contact_id', 'subscription_status', 'quantity', 'rolled_over_from_id', 'amount_paid')
+            array('id', 'name', 'contact_id', 'subscription_status', 'quantity', 'rolled_over_from_id', 'amount_paid'),
+            static function (array $row) use ($contactIds): bool {
+                return in_array((string) ($row['contact_id'] ?? ''), $contactIds, true);
+            }
         );
         foreach ($rows as $row) {
             if (!array_key_exists('contact_id', $row)) {
@@ -541,7 +639,11 @@ class SuiteCrmClient
         $registrationRows = $this->getEntryList(
             'ev_Registrations',
             "(ev_registrations.contact_id IN ({$contactIdList}) OR ev_registrations.purchased_by_contact_id IN ({$contactIdList}))",
-            $registrationFields
+            $registrationFields,
+            static function (array $row) use ($contactIds): bool {
+                return in_array((string) ($row['contact_id'] ?? ''), $contactIds, true)
+                    || in_array((string) ($row['purchased_by_contact_id'] ?? ''), $contactIds, true);
+            }
         );
         $registrationsById = array();
         foreach ($registrationRows as $registration) {
@@ -552,11 +654,7 @@ class SuiteCrmClient
         $registrations = array_values($registrationsById);
 
         $eventIds = array_unique(array_filter(array_column($registrations, 'event_id')));
-        $eventRows = empty($eventIds) ? array() : $this->getEntryList(
-            'FP_events',
-            $this->idsQuery($eventIds, 'fp_events'),
-            array('id', 'name', 'date_start', 'date_end')
-        );
+        $eventRows = $this->getEntries('FP_events', $eventIds, array('id', 'name', 'date_start', 'date_end'));
         $eventsById = array();
         foreach ($eventRows as $event) {
             $eventsById[(string) $event['id']] = $event;
@@ -574,22 +672,14 @@ class SuiteCrmClient
             }
         }
 
-        $seatRows = empty($seatIds) ? array() : $this->getEntryList(
-            'ev_EventSeats',
-            $this->idsQuery($seatIds, 'ev_event_seats'),
-            array('id', 'name', 'section_name')
-        );
+        $seatRows = $this->getEntries('ev_EventSeats', $seatIds, array('id', 'name', 'section_name'));
         $seatsById = array();
         foreach ($seatRows as $seat) {
             $seatsById[(string) $seat['id']] = $seat;
         }
 
         $ticketTypeIds = array_values(array_unique(array_filter($ticketTypeIds)));
-        $ticketTypeRows = empty($ticketTypeIds) ? array() : $this->getEntryList(
-            'ev_TicketTypes',
-            $this->idsQuery($ticketTypeIds, 'ev_ticket_types'),
-            array('id', 'name', 'price', 'seat_type')
-        );
+        $ticketTypeRows = $this->getEntries('ev_TicketTypes', $ticketTypeIds, array('id', 'name', 'price', 'seat_type'));
         $ticketTypesById = array();
         foreach ($ticketTypeRows as $ticketType) {
             $ticketTypesById[(string) $ticketType['id']] = $ticketType;
@@ -763,7 +853,10 @@ class SuiteCrmClient
         $packages = $this->getEntryList(
             'ev_Packages',
             "ev_packages.status = 'Active'",
-            array('id', 'name', 'description', 'status', 'minimum_programs', 'prorate_after_start')
+            array('id', 'name', 'description', 'status', 'minimum_programs', 'prorate_after_start'),
+            static function (array $row): bool {
+                return (string) ($row['status'] ?? '') === 'Active';
+            }
         );
 
         $result = array();
@@ -797,12 +890,14 @@ class SuiteCrmClient
             throw new \RuntimeException('Invalid package ID.');
         }
 
-        $statusFilter = $allowInactive ? '' : " AND ev_packages.status = 'Active'";
-        $rows = $this->getEntryList(
-            'ev_Packages',
-            "ev_packages.id = '{$id}'{$statusFilter}",
-            array('id', 'name', 'description', 'status', 'minimum_programs', 'exclude_fees', 'prorate_after_start')
-        );
+        $rows = $this->getEntries('ev_Packages', array($id), array(
+            'id', 'name', 'description', 'status', 'minimum_programs', 'exclude_fees', 'prorate_after_start'
+        ));
+        if (!$allowInactive) {
+            $rows = array_values(array_filter($rows, static function (array $row): bool {
+                return (string) ($row['status'] ?? '') === 'Active';
+            }));
+        }
         if (empty($rows)) {
             throw new \RuntimeException('This package is not available.');
         }
@@ -944,12 +1039,12 @@ class SuiteCrmClient
             throw new \RuntimeException('This package subscription does not belong to your Joomla account.');
         }
 
-        $contactList = "'" . implode("','", $contactIds) . "'";
-        $subscriptions = $this->getEntryList(
-            'ev_PackageSubscriptions',
-            "ev_package_subscriptions.id = '{$id}' AND ev_package_subscriptions.contact_id IN ({$contactList})",
-            array('id', 'name', 'package_id', 'subscription_status', 'selected_event_ids', 'quantity')
-        );
+        $subscriptions = $this->getEntries('ev_PackageSubscriptions', array($id), array(
+            'id', 'name', 'package_id', 'subscription_status', 'selected_event_ids', 'quantity'
+        ));
+        $subscriptions = array_values(array_filter($subscriptions, static function (array $row) use ($contactIds): bool {
+            return in_array((string) ($row['contact_id'] ?? ''), $contactIds, true);
+        }));
         if (empty($subscriptions)) {
             throw new \RuntimeException('This package subscription does not belong to your Joomla account.');
         }
@@ -964,7 +1059,10 @@ class SuiteCrmClient
         $registrations = $this->getEntryList(
             'ev_Registrations',
             "ev_registrations.package_subscription_id = '{$id}'",
-            array('id', 'event_id', 'registration_status', 'selected_seat_ids')
+            array('id', 'event_id', 'registration_status', 'selected_seat_ids', 'package_subscription_id'),
+            static function (array $row) use ($id): bool {
+                return (string) ($row['package_subscription_id'] ?? '') === $id;
+            }
         );
         $seatIdsByEvent = array();
         foreach ($registrations as $registration) {
@@ -1028,7 +1126,10 @@ class SuiteCrmClient
         $rows = $this->getEntryList(
             'ev_PackageEvents',
             "ev_package_events.package_id = '{$id}'",
-            array('id', 'package_id', 'event_id', 'event_name', 'required')
+            array('id', 'package_id', 'event_id', 'event_name', 'required'),
+            static function (array $row) use ($id): bool {
+                return (string) ($row['package_id'] ?? '') === $id;
+            }
         );
 
         $events = array();
@@ -1349,11 +1450,9 @@ class SuiteCrmClient
             throw new \RuntimeException('Invalid package subscription ID.');
         }
 
-        $subscriptions = $this->getEntryList(
-            'ev_PackageSubscriptions',
-            "ev_package_subscriptions.id = '{$id}'",
-            array('id', 'name', 'package_id', 'subscription_status', 'contact_id', 'checkout_total')
-        );
+        $subscriptions = $this->getEntries('ev_PackageSubscriptions', array($id), array(
+            'id', 'name', 'package_id', 'subscription_status', 'contact_id', 'checkout_total'
+        ));
         if (empty($subscriptions)) {
             throw new \RuntimeException('The package subscription could not be found.');
         }
@@ -1364,19 +1463,22 @@ class SuiteCrmClient
         $registrations = $this->getEntryList(
             'ev_Registrations',
             "ev_registrations.package_subscription_id = '{$id}'",
-            array('id', 'name', 'event_id', 'timeslot_start', 'assigned_seats_summary', 'selected_ticket_price_map')
+            array('id', 'name', 'event_id', 'timeslot_start', 'assigned_seats_summary', 'selected_ticket_price_map', 'package_subscription_id'),
+            static function (array $row) use ($id): bool {
+                return (string) ($row['package_subscription_id'] ?? '') === $id;
+            }
         );
         if (empty($registrations)) {
             throw new \RuntimeException('The package has no event registrations to pay for.');
         }
 
-        $packages = $this->getEntryList(
+        $packages = $this->getEntries(
             'ev_Packages',
-            "ev_packages.id = '" . preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($subscriptions[0]['package_id'] ?? '')) . "'",
+            array(preg_replace('/[^a-zA-Z0-9\-]/', '', (string) ($subscriptions[0]['package_id'] ?? ''))),
             array('id', 'name')
         );
         $eventIds = array_values(array_unique(array_filter(array_column($registrations, 'event_id'))));
-        $eventRows = empty($eventIds) ? array() : $this->getEntryList('FP_events', $this->idsQuery($eventIds, 'fp_events'), array('id', 'name'));
+        $eventRows = $this->getEntries('FP_events', $eventIds, array('id', 'name'));
         $eventNames = array_column($eventRows, 'name', 'id');
         $confirmationRegistrations = array();
         $registrationIds = array();
@@ -1464,11 +1566,7 @@ class SuiteCrmClient
         if ($typeId === '') {
             return array('single', 'package');
         }
-        $rows = $this->getEntryList(
-            'ev_TicketTypes',
-            "ev_ticket_types.id = '{$typeId}'",
-            array('id', 'available_single', 'available_package')
-        );
+        $rows = $this->getEntries('ev_TicketTypes', array($typeId), array('id', 'available_single', 'available_package'));
         if (empty($rows)) {
             return array('single', 'package');
         }
@@ -1768,11 +1866,7 @@ class SuiteCrmClient
     private function getEvent(string $eventId): array
     {
         $id = preg_replace('/[^a-zA-Z0-9\-]/', '', $eventId);
-        $rows = $id === '' ? array() : $this->getEntryList(
-            'FP_events',
-            "fp_events.id = '{$id}'",
-            array('id', 'name', 'date_start', 'date_end')
-        );
+        $rows = $id === '' ? array() : $this->getEntries('FP_events', array($id), array('id', 'name', 'date_start', 'date_end'));
 
         if (empty($rows)) {
             throw new \RuntimeException('The event for this ticket could not be found.');
@@ -1837,11 +1931,7 @@ class SuiteCrmClient
         $event = $this->getEvent((string) ($registration['event_id'] ?? ''));
         $this->ensureFutureEventIsUpcoming(array('date_start' => !empty($registration['timeslot_start']) ? $registration['timeslot_start'] . ' UTC' : ($event['date_start'] ?? '')));
 
-        $seatRows = $this->getEntryList(
-            'ev_EventSeats',
-            "ev_event_seats.id = '" . $ticket['seat_id'] . "'",
-            array('id', 'name', 'section_name')
-        );
+        $seatRows = $this->getEntries('ev_EventSeats', array($ticket['seat_id']), array('id', 'name', 'section_name'));
 
         return array(
             'registration_id' => (string) $registration['id'],
@@ -1904,7 +1994,10 @@ class SuiteCrmClient
         $existing = $this->getEntryList(
             'fr_Donations',
             "fr_donations.transaction_id = '" . str_replace("'", "''", $cleanKey) . "'",
-            array('id')
+            array('id', 'transaction_id'),
+            static function (array $row) use ($cleanKey): bool {
+                return (string) ($row['transaction_id'] ?? '') === $cleanKey;
+            }
         );
         if (!empty($existing)) {
             return;
@@ -1965,11 +2058,7 @@ class SuiteCrmClient
             $remainingTypeIds[] = (string) $registration['ticket_type_id'];
         }
         $newTicketTypeId = count($remainingTypeIds) === 1 ? $remainingTypeIds[0] : '';
-        $seatRows = ($isGa || empty($remainingSeatIds)) ? array() : $this->getEntryList(
-            'ev_EventSeats',
-            $this->idsQuery($remainingSeatIds, 'ev_event_seats'),
-            array('id', 'name')
-        );
+        $seatRows = ($isGa || empty($remainingSeatIds)) ? array() : $this->getEntries('ev_EventSeats', $remainingSeatIds, array('id', 'name'));
         $seatNames = array();
         foreach ($seatRows as $seat) {
             $seatNames[] = (string) ($seat['name'] ?? '');
@@ -2013,11 +2102,7 @@ class SuiteCrmClient
     private function getSeatName(string $seatId): string
     {
         if (preg_match('/^GA-[1-9][0-9]*$/', $seatId)) { return 'General Admission'; }
-        $rows = $this->getEntryList(
-            'ev_EventSeats',
-            "ev_event_seats.id = '" . preg_replace('/[^a-zA-Z0-9\-]/', '', $seatId) . "'",
-            array('id', 'name')
-        );
+        $rows = $this->getEntries('ev_EventSeats', array(preg_replace('/[^a-zA-Z0-9\-]/', '', $seatId)), array('id', 'name'));
 
         return (string) ($rows[0]['name'] ?? $seatId);
     }
